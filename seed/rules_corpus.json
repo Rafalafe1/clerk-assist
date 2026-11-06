@@ -1,0 +1,209 @@
+[
+  {
+    "id": "TR88",
+    "checked": "2026-11-03",
+    "cite": "Ind. Trial Rule 88(A)-(B)",
+    "effective": "Jan 1, 2021",
+    "summary": "A clerk may reject an e-filed document only if the filing fee was not paid, the filer chose the wrong case management system, or the filer asked for rejection. A document that cannot be electronically processed is returned for correction and may be cured within 3 business days. Any other non-conforming e-filed document is processed and returned through the e-filing system for correction. A court that finds a document non-conforming orders a cure within 3 business days; a timely cure counts as filed on the original date.",
+    "url": "https://rules.incourts.gov/Content/trial/rule88/current.htm",
+    "verification": "Official text, rules.incourts.gov"
+  },
+  {
+    "id": "TR11_1",
+    "checked": "2026-11-03",
+    "cite": "Ind. Trial Rule 11.1",
+    "effective": "Aug 1, 2026",
+    "summary": "Covers everything filed by a party without a lawyer, including documents prepared with AI or internet help. The filer must sign and give a mailing address, telephone number, and email address if available, unless that information is protected from public access. The signature certifies, among other things, that any cited legal authority is authentic. A court may strike a noncompliant filing.",
+    "url": "https://rules.incourts.gov/Content/trial/rule11-1/current.htm",
+    "verification": "Official text, rules.incourts.gov"
+  },
+  {
+    "id": "TR11",
+    "checked": "2026-11-03",
+    "cite": "Ind. Trial Rule 11(A), (D)",
+    "effective": "Aug 1, 2026 (as amended)",
+    "summary": "Filings by a represented party are signed by at least one attorney of record, who lists an address, telephone number, and attorney number. Subdivision (D) gives the affirmation language for verified documents (affirming under the penalties for perjury). Rule 11.1(E) applies 11(D) and 11(E) to self-represented parties.",
+    "url": "https://www.in.gov/courts/files/order-rules-2026-26S-MS-8.pdf",
+    "verification": "Official order 26S-MS-8, Exhibit A"
+  },
+  {
+    "id": "TR11_2",
+    "checked": "2026-11-03",
+    "cite": "Ind. Trial Rule 11.2",
+    "effective": "Aug 1, 2026",
+    "summary": "After considering a filer's litigation history, a court may find the filer to be an abusive litigant; listed examples of such conduct include citing fictitious legal authority. Context only: a tool must never label anyone an abusive litigant.",
+    "url": "https://www.in.gov/courts/files/order-rules-2026-26S-MS-8.pdf",
+    "verification": "Official order 26S-MS-8, Exhibit A"
+  },
+  {
+    "id": "ORDER26",
+    "checked": "2026-11-03",
+    "cite": "Ind. Supreme Court Order 26S-MS-8 (July 14, 2026)",
+    "effective": "Aug 1, 2026",
+    "summary": "Explains the August 2026 amendments: trial judges reported voluminous, disorganized litigant filings, including AI-assisted filings and filings with fictitious authority or fabricated citations.",
+    "url": "https://www.in.gov/courts/files/order-rules-2026-26S-MS-8.pdf",
+    "verification": "Official order"
+  },
+  {
+    "id": "TR8B",
+    "checked": "2026-11-03",
+    "cite": "Ind. Trial Rule 8(B)",
+    "effective": "Aug 1, 2026 (as amended)",
+    "summary": "A responsive pleading states defenses in short and plain terms and admits or controverts the averments of the preceding pleading; a general denial in good faith is subject to Rule 11 or 11.1.",
+    "url": "https://www.in.gov/courts/files/order-rules-2026-26S-MS-8.pdf",
+    "verification": "Official order 26S-MS-8, Exhibit A"
+  },
+  {
+    "id": "TR9_2",
+    "checked": "2026-11-03",
+    "cite": "Ind. Trial Rule 9.2",
+    "effective": "see rules site",
+    "summary": "Pleading and proof of written instruments. The rule exists (order 26S-MS-8 amends 9.2(C) and refers to 9.2(B)). Confirm the text of subdivision (A) at rules.incourts.gov before relying on it.",
+    "url": "https://www.in.gov/courts/files/order-rules-2026-26S-MS-8.pdf",
+    "verification": "Existence confirmed; subdivision (A) text not reviewed"
+  },
+  {
+    "id": "TR10",
+    "checked": "2026-11-03",
+    "cite": "Ind. Trial Rule 10",
+    "effective": "Jan 1, 2025",
+    "summary": "(A)-(F) set page size, black type, a list of allowed fonts at 12-point or larger, double spacing, page numbers at the bottom, and 1-inch margins for filings by counsel. (G) requires a caption with the court name, title of the action, file number, and pleading designation; a complaint's title names all parties, later pleadings may name the first party on each side. (H) requires numbered paragraphs. (I) self-represented litigants file neat, legible, one-sided documents and follow (G) and (H). (J) allows substantial compliance and requires a chance to cure.",
+    "url": "https://rules.incourts.gov/Content/trial/rule10/current.htm",
+    "verification": "Official text, rules.incourts.gov"
+  },
+  {
+    "id": "TR5",
+    "checked": "2026-11-03",
+    "cite": "Ind. Trial Rule 5(A), (C), (F)",
+    "effective": "Jan 1, 2026",
+    "summary": "(A) lists what must be served on each party, including every pleading after the original complaint and every written motion except one heard ex parte. (C) requires a certificate of service at the end of the document listing the parties served and the date and means of service; filing it separately is not grounds for rejection, and a court that receives a document without one must require a prompt separate certificate. (F) says records excluded from public access are filed under Access to Court Records Rule 7. Before 2026 this was TR 5(G); some rules and manuals still cite 5(G).",
+    "url": "https://rules.incourts.gov/Content/trial/rule5/current.htm",
+    "verification": "Official text, rules.incourts.gov"
+  },
+  {
+    "id": "ACR5",
+    "checked": "2026-11-03",
+    "cite": "Ind. Access to Court Records Rule 5(C)",
+    "effective": "July 1, 2026",
+    "summary": "(C)(1) Complete Social Security numbers and complete account numbers, PINs, and passwords are redacted unless needed to decide the case. (C)(2) Names are not redacted in protection order cases. (C)(3) Addresses, dates of birth, and phone numbers of witnesses or victims in criminal, juvenile, or civil protection order proceedings are excluded from public access, with a confidential version, a redacted public version, and an ACR Form.",
+    "url": "https://rules.incourts.gov/Content/records/rule5/current.htm",
+    "verification": "Official text, rules.incourts.gov"
+  },
+  {
+    "id": "ADM8",
+    "checked": "2026-11-03",
+    "cite": "Ind. Administrative Rule 8(B)",
+    "effective": "Jan 1, 2025",
+    "summary": "Case numbers have four groups: court identifier (2-digit county code, court-type letter C-K, 2-digit court number), year and month of filing, 2-character case type, and a 6-character filing sequence (courts need not reprogram older systems). K is a township small claims court; 49K01-49K09 are the nine Marion County small claims divisions. EV is used for residential and commercial evictions filed on or after Jan 1, 2021; SC and CC numbers are not used for evictions after Dec 31, 2020.",
+    "url": "https://rules.incourts.gov/Content/admin/rule8/current.htm",
+    "verification": "Official text, rules.incourts.gov"
+  },
+  {
+    "id": "SC2",
+    "checked": "2026-11-03",
+    "cite": "Ind. Small Claims Rule 2",
+    "effective": "Jan 1, 2022 (in the Jan 1, 2025 compilation)",
+    "summary": "(A) A case starts with an unverified notice of claim plus the filing fee or a fee-waiver order; filing in small claims waives any amount over the jurisdictional maximum. (B) lists 12 required contents: court name, street address, phone; plaintiff name, mailing address, email (or an exemption petition), phone; defendant name, mailing address, phone if available; hearing place, date, and time set by the court; a brief statement of the nature and amount of the claim, with a copy of any written contract, an Affidavit of Debt for claims on an account, and for debt buyers on consumer debt, exhibits (signed contract or usage records, a chronological list of prior owners with transfer dates, an authenticated bill of sale); and notices on representation, bringing documents, payment, a court contact, default, jury trial rights, and sanctions. (C) The clerk furnishes blank forms and, on request, helps individual claimants prepare them; claimants supply attachments.",
+    "url": "https://rules.incourts.gov/pdf/PDF%20-%20Small%20Claims/small-claims.pdf",
+    "verification": "Official compilation, rules.incourts.gov"
+  },
+  {
+    "id": "SC4",
+    "checked": "2026-11-03",
+    "cite": "Ind. Small Claims Rule 4",
+    "effective": "Jan 1, 2022",
+    "summary": "(A) All defenses are at issue without a written answer. (B) Not entering an appearance is not grounds for default. (C) A defendant may request a jury trial in writing within 10 days after receiving the notice of claim and must pay the additional amount needed to transfer the case.",
+    "url": "https://rules.incourts.gov/pdf/PDF%20-%20Small%20Claims/small-claims.pdf",
+    "verification": "Official compilation, rules.incourts.gov"
+  },
+  {
+    "id": "SC8C",
+    "checked": "2026-11-03",
+    "cite": "Ind. Small Claims Rule 8(C)",
+    "effective": "Jan 1, 2025",
+    "summary": "A purchased or assigned debt can be presented by the third party only through counsel. Individuals may represent themselves. Corporations, LLCs, LLPs, and trusts may appear through counsel, an owner, or a designated full-time employee (or trustee); a designation needs a certificate of compliance and an affidavit filed in each case.",
+    "url": "https://rules.incourts.gov/pdf/PDF%20-%20Small%20Claims/small-claims.pdf",
+    "verification": "Official compilation, rules.incourts.gov"
+  },
+  {
+    "id": "SC9A",
+    "checked": "2026-11-03",
+    "cite": "Ind. Small Claims Rule 9(A)",
+    "effective": "Jan 1, 2022",
+    "summary": "Either party may get a continuance for good cause; except in unusual circumstances no party gets more than one; the court must approve.",
+    "url": "https://rules.incourts.gov/pdf/PDF%20-%20Small%20Claims/small-claims.pdf",
+    "verification": "Official compilation, rules.incourts.gov"
+  },
+  {
+    "id": "SC12",
+    "checked": "2026-11-03",
+    "cite": "Ind. Small Claims Rule 12(A)(3), (B)",
+    "effective": "Jan 1, 2014",
+    "summary": "In Marion County township small claims courts, landlord-tenant claims are venued in the township where the real estate is located (unless that township has no small claims court). The court determines venue questions.",
+    "url": "https://rules.incourts.gov/pdf/PDF%20-%20Small%20Claims/small-claims.pdf",
+    "verification": "Official compilation, rules.incourts.gov"
+  },
+  {
+    "id": "SCLIMIT",
+    "checked": "2026-11-03",
+    "cite": "Small claims jurisdictional limit",
+    "effective": "July 1, 2021",
+    "summary": "The small claims limit is $10,000, per the case type definitions in the 2024 Indiana Judicial Service Report.",
+    "url": "https://secure.in.gov/courts/iocs/files/2024-indiana-judicial-service-report.pdf",
+    "verification": "Official IOCS report"
+  },
+  {
+    "id": "IC34265",
+    "checked": "2026-11-03",
+    "cite": "Ind. Code 34-26-5-3",
+    "effective": "see iga.in.gov",
+    "summary": "The Office of Judicial Administration adopts the protection order petition and related forms, including a confidential form. A petition must list each civil or criminal action involving either party or a child of either party. The clerk provides the forms and clerical help reading and completing them, and that help is not the practice of law. The IOCS protection order manual states that the official state forms are mandatory.",
+    "url": "https://secure.in.gov/courts/iocs/files/pubs-trial-court-protection-orders.pdf",
+    "verification": "IOCS manual plus a statute reproduction (WomensLaw); confirm subsection letters at iga.in.gov"
+  },
+  {
+    "id": "IC323116",
+    "checked": "2026-11-03",
+    "cite": "Ind. Code 32-31-1-6",
+    "effective": "see iga.in.gov",
+    "summary": "For unpaid rent, a landlord may end the lease on at least 10 days' notice unless the parties agreed otherwise or the tenant pays in full before the notice period ends. Used here only as reviewer context in a do-not-flag row.",
+    "url": "https://iga.in.gov/",
+    "verification": "Consistent secondary sources; confirm at iga.in.gov"
+  },
+  {
+    "id": "IC3343",
+    "checked": "2026-11-03",
+    "cite": "Ind. Code 33-43-2-1",
+    "effective": "see iga.in.gov",
+    "summary": "A person who is not admitted as an attorney and who professes to be one, tries a case, or engages in the business of a lawyer commits a Class B misdemeanor.",
+    "url": "https://www.in.gov/courts/publications/legal-info-guide",
+    "verification": "Quoted on the Indiana Judicial Branch legal information guide"
+  },
+  {
+    "id": "GUIDE",
+    "checked": "2026-11-03",
+    "cite": "Indiana Judicial Branch, Legal Information vs. Legal Advice",
+    "effective": "updated May 13, 2026",
+    "summary": "Legal advice is applying legal knowledge to a person's specific facts; legal information is general factual information about the law and the legal process. Permitted: pointing to legal help, explaining how the court process works, providing rules and the Small Claims Manual, explaining where forms are, helping select an approved form on Indiana Legal Help, and reviewing papers for completeness (signatures, notarization). Not permitted: legal research for someone, drafting, investigating facts, interpreting laws, opinions on what someone should do, predicting outcomes, and telling someone what words to use. The guide is written for non-lawyer intermediaries such as librarians, social workers, case managers, and advocates.",
+    "url": "https://www.in.gov/courts/publications/legal-info-guide",
+    "verification": "Official page"
+  },
+  {
+    "id": "IOCSFILING",
+    "checked": "2026-11-03",
+    "cite": "IOCS, Filing with the Court (Case Initiation & Filings manual)",
+    "effective": "updated July 1, 2026",
+    "summary": "Clerk-facing manual. Restates the three TR 88(A) rejection grounds; filers are responsible for correct captions and for handling non-public information; county local rules may allow rejecting proposed filings that violate them; cases get numbers under Admin. Rule 8 at initiation; the complaint and summons are served under the TR 4 rules; unrepresented litigants are exempt from e-filing; correspondence is not file-stamped without a TR 5(C) certificate of service, and judges generally cannot consider one-sided communications (Judicial Conduct Rule 2.9); e-filing takes one lead document per upload.",
+    "url": "https://www.in.gov/courts/iocs/files/pubs-trial-court-filing.pdf",
+    "verification": "Official IOCS manual"
+  },
+  {
+    "id": "TR87",
+    "checked": "2026-11-03",
+    "cite": "Ind. Trial Rule 87(B), (D)",
+    "effective": "Jan 1, 2021",
+    "summary": "Unrepresented litigants are exempt from mandatory e-filing; the clerk or court converts conventionally filed documents into an electronic record.",
+    "url": "https://www.in.gov/courts/iocs/files/pubs-trial-court-filing.pdf",
+    "verification": "As described in the official IOCS manual"
+  }
+]
