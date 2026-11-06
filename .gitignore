@@ -3,3 +3,6 @@ dist/
 .env
 *.sqlite
 *.sqlite-journal
+.cache/
+.tesseract-cache/
+*.traineddata
