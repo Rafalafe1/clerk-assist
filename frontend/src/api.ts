@@ -1,0 +1,142 @@
+// Thin fetch client for the backend. Types mirror the API responses.
+
+export type Band = "now" | "review" | "complete";
+export type Status = "new" | "in_review" | "processed" | "returned_for_correction" | "rejected";
+export type JobState = "queued" | "processing" | "ready" | "error";
+
+export interface Reason {
+  signal: string;
+  points: number;
+  text: string;
+}
+
+export interface Triage {
+  score: number;
+  band: Band;
+  bandLabel: string;
+  pin: string | null;
+  reasons: Reason[];
+}
+
+export interface QueueRow {
+  rank: number | null;
+  id: string;
+  title: string;
+  case_type: string | null;
+  language: string | null;
+  translated: boolean;
+  translation_status: string | null;
+  triage: Triage;
+  received_at: string;
+  status: Status;
+  job_state: JobState;
+  error: string | null;
+}
+
+export interface Finding {
+  id: number;
+  behavior: string;
+  category: string;
+  start: number | null;
+  end: number | null;
+  orig_start: number | null;
+  orig_end: number | null;
+  rule_ids: string[];
+  clerk_note: string;
+  share_note: string;
+  question?: string;
+  source: string;
+  unverified_rules?: string[];
+  quote_not_found?: boolean;
+}
+
+export interface Segment {
+  idx: number;
+  orig_start: number;
+  orig_end: number;
+  en_start: number;
+  en_end: number;
+  lang: string | null;
+  translated: boolean;
+}
+
+export interface EventRow {
+  id: number;
+  at: string;
+  actor: string | null;
+  action: string;
+  from_status: string | null;
+  to_status: string | null;
+  note: string | null;
+}
+
+export interface FilingDetail {
+  id: string;
+  meta: { title: string; source_name: string | null; filer_type: string | null; method: string | null; received_at: string; case_type_label?: string };
+  original_text: string | null;
+  english_text: string | null;
+  language: string | null;
+  language_confidence: number | null;
+  translated: boolean;
+  translation_status: string | null;
+  text_layer: boolean | null;
+  ocr_confidence: number | null;
+  segments: Segment[];
+  findings: Finding[];
+  tr88: { reject: boolean; reason: string } | null;
+  profile: { title: string } | null;
+  triage: Triage | null;
+  status: Status;
+  job_state: JobState;
+  error: string | null;
+  purged: boolean;
+  events: EventRow[];
+}
+
+export interface Rule {
+  id: string;
+  cite: string;
+  effective: string;
+  summary: string;
+  url: string;
+  verification: string;
+}
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    public code: string,
+    public detail?: string,
+  ) {
+    super(detail || code);
+  }
+}
+
+async function call<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, init);
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(res.status, body.error ?? "error", body.detail);
+  return body as T;
+}
+
+export const api = {
+  queue: (q: { status?: string; band?: string } = {}) => {
+    const p = new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][]);
+    return call<QueueRow[]>(`/api/queue${p.size ? "?" + p : ""}`);
+  },
+  filing: (id: string) => call<FilingDetail>(`/api/filings/${encodeURIComponent(id)}`),
+  rules: () => call<Rule[]>("/api/rules"),
+  upload: (form: FormData) => call<{ id: string; job_state: JobState }>("/api/filings", { method: "POST", body: form }),
+  batch: (file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return call<{ ids: string[] }>("/api/filings/batch", { method: "POST", body: form });
+  },
+  setStatus: (id: string, status: Status, actor: string, note: string) =>
+    call<{ status: Status; events: EventRow[] }>(`/api/filings/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status, actor, note: note || undefined }),
+    }),
+  recheck: (id: string) => call<{ id: string }>(`/api/filings/${encodeURIComponent(id)}/recheck?ai=off`, { method: "POST" }),
+};

@@ -1,0 +1,126 @@
+import { useState } from "react";
+import { ApiError, api } from "./api";
+import { go } from "./nav";
+
+const FILER_TYPES: [string, string][] = [
+  ["self_represented", "Self-represented"],
+  ["attorney", "Attorney"],
+  ["entity_non_attorney_representative", "Business representative (not an attorney)"],
+];
+const METHODS: [string, string][] = [
+  ["e-filed", "E-filed"],
+  ["conventional (paper)", "Paper"],
+  ["conventional (paper), in person", "Paper, in person"],
+  ["conventional (paper), scanned by clerk", "Paper, scanned by clerk"],
+];
+const FEES: [string, string][] = [
+  ["paid", "Paid"],
+  ["unpaid", "Not paid"],
+  ["waived", "Waived by court order"],
+  ["not_required", "No fee required"],
+];
+
+export function Upload() {
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submitOne(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    const file = form.get("file");
+    if (file instanceof File && file.size === 0) form.delete("file");
+    if (!form.get("file") && !String(form.get("text") ?? "").trim()) {
+      setMsg("Choose a file or paste the filing text.");
+      return;
+    }
+    if (!String(form.get("title") ?? "").trim()) form.delete("title");
+    setBusy(true);
+    setMsg(null);
+    try {
+      const r = await api.upload(form);
+      go(`#/filing/${encodeURIComponent(r.id)}`);
+    } catch (err) {
+      setMsg(err instanceof ApiError ? (err.detail ?? err.code) : "Upload failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitBatch(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const file = new FormData(e.currentTarget).get("batch");
+    if (!(file instanceof File) || !file.size) {
+      setMsg("Choose a JSONL file.");
+      return;
+    }
+    setBusy(true);
+    setMsg(null);
+    try {
+      await api.batch(file);
+      go("#/");
+    } catch (err) {
+      setMsg(err instanceof ApiError ? (err.detail ?? err.code) : "Upload failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="upload">
+      <h1>Upload a filing</h1>
+      <p className="muted">Synthetic test filings only. Do not upload real filings or personal information.</p>
+      <form onSubmit={(e) => void submitOne(e)} className="card">
+        <label>
+          File (PDF, image, DOCX, or TXT, up to 10 MB)
+          <input type="file" name="file" accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,.docx,.txt" />
+        </label>
+        <label>
+          Or paste the text
+          <textarea name="text" rows={8} />
+        </label>
+        <label>
+          Title (optional)
+          <input name="title" maxLength={200} />
+        </label>
+        <div className="row">
+          <Select name="filer_type" label="Filed by" options={FILER_TYPES} />
+          <Select name="method" label="Filing method" options={METHODS} />
+          <Select name="fee" label="Filing fee" options={FEES} />
+        </div>
+        <button type="submit" disabled={busy}>
+          Upload and check
+        </button>
+      </form>
+      <form onSubmit={(e) => void submitBatch(e)} className="card">
+        <h2>Load a batch</h2>
+        <label>
+          JSONL file in the seed format (for example seed/filings.jsonl)
+          <input type="file" name="batch" accept=".jsonl" />
+        </label>
+        <button type="submit" disabled={busy}>
+          Load batch
+        </button>
+      </form>
+      {msg && (
+        <p className="warn" role="alert">
+          {msg}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function Select({ name, label, options }: { name: string; label: string; options: [string, string][] }) {
+  return (
+    <label>
+      {label}
+      <select name={name}>
+        {options.map(([v, l]) => (
+          <option key={v} value={v}>
+            {l}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}

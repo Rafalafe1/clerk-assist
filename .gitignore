@@ -8,3 +8,4 @@ dist/
 *.traineddata
 *.sqlite-wal
 *.sqlite-shm
+frontend/dist/
