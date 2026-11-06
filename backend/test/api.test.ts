@@ -1,0 +1,140 @@
+// Phase 2: load the 12 seed filings through /api/filings/batch and check the queue and guardrails.
+import fs from "node:fs";
+import path from "node:path";
+import request from "supertest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { Jobs } from "../src/jobs.js";
+import { setLogSink } from "../src/log.js";
+import { SEED_DIR } from "../src/paths.js";
+import { createApp } from "../src/server.js";
+import { Store } from "../src/store.js";
+
+setLogSink(() => {});
+const NOW = new Date("2026-11-06T15:00:00Z");
+const store = new Store(":memory:");
+const jobs = new Jobs(store, 2, () => NOW);
+const app = createApp({ store, jobs, now: () => NOW });
+
+type QueueRow = { id: string; rank: number; triage: { band: string; pin: string | null; score: number; reasons: { text: string }[] } };
+let queue: QueueRow[] = [];
+const rank = (id: string) => queue.findIndex((r) => r.id === id);
+
+beforeAll(async () => {
+  const jsonl = fs.readFileSync(path.join(SEED_DIR, "filings.jsonl"), "utf8");
+  const res = await request(app).post("/api/filings/batch").set("Content-Type", "application/x-ndjson").send(jsonl);
+  expect(res.status).toBe(202);
+  expect(res.body.ids).toHaveLength(12);
+  await jobs.idle();
+  queue = (await request(app).get("/api/queue")).body;
+});
+
+afterAll(() => store.close());
+
+describe("triage constraints", () => {
+  it("processes every filing", () => {
+    expect(queue).toHaveLength(12);
+    expect(queue.every((r) => r.rank != null)).toBe(true);
+  });
+
+  it("puts PO-01 first (pin)", () => {
+    expect(queue[0]!.id).toBe("PO-01");
+    expect(queue[0]!.triage.pin).toBe("Protection order: review first.");
+  });
+
+  it("puts SC-01 in Needs attention now", () => {
+    expect(queue[rank("SC-01")]!.triage.band).toBe("now");
+  });
+
+  it("ranks every filing with exposed confidential information above every filing without it", () => {
+    const conf = ["CC-01", "SC-01", "EV-01", "PO-01"];
+    const worstConf = Math.max(...conf.map(rank));
+    const others = queue.filter((r) => !conf.includes(r.id)).map((r) => rank(r.id));
+    expect(worstConf).toBeLessThan(Math.min(...others));
+  });
+
+  it("ranks SC-03 (jury request) above the clean controls", () => {
+    expect(rank("SC-03")).toBeLessThan(rank("CC-03"));
+    expect(rank("SC-03")).toBeLessThan(rank("SC-04"));
+  });
+
+  it("puts CC-03 and SC-04 last, in Looks complete", () => {
+    expect(queue.slice(-2).map((r) => r.id).sort()).toEqual(["CC-03", "SC-04"]);
+    for (const id of ["CC-03", "SC-04"]) expect(queue[rank(id)]!.triage.band).toBe("complete");
+  });
+
+  it("breaks ties by oldest received", () => {
+    const [a, b] = queue.slice(-2);
+    // CC-03 comes before SC-04 in the seed file, so it arrived first.
+    expect(a!.triage.score).toBe(b!.triage.score);
+    expect(a!.id).toBe("CC-03");
+  });
+
+  it("explains each filing with plain-language reasons that cite rules", () => {
+    const sc01 = queue[rank("SC-01")]!;
+    expect(sc01.triage.reasons.some((r) => /Rejection permitted.*TR 88\(A\)\(1\)\(a\)/.test(r.text))).toBe(true);
+    expect(sc01.triage.reasons.some((r) => /2 confidential items exposed \(Ind\. Access to Court Records Rule 5\(C\)\)/.test(r.text))).toBe(true);
+  });
+});
+
+describe("TR 88 guardrail and audit log", () => {
+  it("returns 409 when rejecting a filing without a TR 88(A)(1) ground", async () => {
+    const res = await request(app).patch("/api/filings/CC-01").send({ status: "rejected", actor: "Test clerk" });
+    expect(res.status).toBe(409);
+    expect(res.body.error).toBe("rejection_not_permitted");
+    const f = (await request(app).get("/api/filings/CC-01")).body;
+    expect(f.status).toBe("new");
+  });
+
+  it("allows rejection on a TR 88(A)(1) ground and logs the event", async () => {
+    const res = await request(app).patch("/api/filings/SC-01").send({ status: "rejected", actor: "Test clerk", note: "Fee unpaid" });
+    expect(res.status).toBe(200);
+    const ev = res.body.events.at(-1);
+    expect(ev).toMatchObject({ actor: "Test clerk", action: "status_change", from_status: "new", to_status: "rejected" });
+  });
+
+  it("requires a finding or a note to return for correction", async () => {
+    const bad = await request(app).patch("/api/filings/CC-03").send({ status: "returned_for_correction", actor: "Test clerk" });
+    expect(bad.status).toBe(409);
+    const ok = await request(app).patch("/api/filings/CC-02").send({ status: "returned_for_correction", actor: "Test clerk" });
+    expect(ok.status).toBe(200);
+  });
+
+  it("rejects an unknown status and a missing actor", async () => {
+    expect((await request(app).patch("/api/filings/CC-01").send({ status: "deleted", actor: "x" })).status).toBe(400);
+    expect((await request(app).patch("/api/filings/CC-01").send({ status: "processed" })).status).toBe(400);
+  });
+
+  it("never stores filing text in the audit log", () => {
+    const f = store.getFiling("SC-01")!;
+    for (const e of store.events("SC-01")) expect(f.original_text!).not.toContain(e.note ?? "@@none@@");
+  });
+});
+
+describe("uploads", () => {
+  it("accepts pasted text and returns 202, then the filing becomes ready", async () => {
+    const res = await request(app).post("/api/filings").field("text", "NOTICE OF CLAIM\nPlaintiff: Example Person").field("filer_type", "self_represented").field("method", "e-filed").field("fee", "unpaid");
+    expect(res.status).toBe(202);
+    await jobs.idle();
+    const f = (await request(app).get(`/api/filings/${res.body.id}`)).body;
+    expect(f.job_state).toBe("ready");
+    expect(f.tr88.reject).toBe(true);
+  });
+
+  it("accepts a PDF upload", async () => {
+    const res = await request(app).post("/api/filings").attach("file", path.join(SEED_DIR, "filings/pdf/SC-03.pdf")).field("method", "conventional (paper)");
+    expect(res.status).toBe(202);
+    await jobs.idle();
+    const f = (await request(app).get(`/api/filings/${res.body.id}`)).body;
+    expect(f.job_state).toBe("ready");
+    expect(f.findings.some((x: { category: string }) => x.category === "clerk_action_item")).toBe(true);
+  });
+
+  it("refuses unsupported file types", async () => {
+    const res = await request(app).post("/api/filings").attach("file", Buffer.from("x"), "evil.exe");
+    expect(res.status).toBe(415);
+  });
+
+  it("requires a file or text", async () => {
+    expect((await request(app).post("/api/filings").field("fee", "paid")).status).toBe(400);
+  });
+});
