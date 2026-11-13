@@ -45,9 +45,12 @@ const PatchBody = z.object({
 });
 
 const QueueQuery = z.object({
-  status: z.enum(STATUSES).optional(),
+  // "open" means still waiting on the clerk: new or in review.
+  status: z.enum([...STATUSES, "open"]).optional(),
   band: z.enum(BANDS.map((b) => b.id) as [string, ...string[]]).optional(),
 });
+
+const OPEN_STATUSES: string[] = ["new", "in_review"];
 
 const RecheckQuery = z.object({ ai: z.enum(["off", "quick", "thorough"]).default("off") });
 
@@ -224,7 +227,10 @@ export function createApp({ store, jobs, now = () => new Date() }: AppDeps) {
         job_state: f.job_state,
         error: f.error,
       }))
-      .filter((r) => (!q.status || r.status === q.status) && (!q.band || r.triage.band === q.band));
+      .filter((r) => {
+        const statusOk = !q.status || (q.status === "open" ? OPEN_STATUSES.includes(r.status) : r.status === q.status);
+        return statusOk && (!q.band || r.triage.band === q.band);
+      });
     const ready = rows.filter((r) => r.job_state === "ready").sort(compareQueue);
     const other = rows.filter((r) => r.job_state !== "ready").sort((a, b) => a.received_at.localeCompare(b.received_at));
     res.json([...ready.map((r, i) => ({ rank: i + 1, ...r })), ...other.map((r) => ({ rank: null, ...r }))]);

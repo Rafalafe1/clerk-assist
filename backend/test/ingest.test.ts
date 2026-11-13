@@ -60,3 +60,23 @@ describe("other formats", () => {
     expect(cleanLines(["1. The account", "12"])).toBe("1. The account");
   });
 });
+
+describe("OCR cleanup", () => {
+  it("reads a lone bar before a lowercase word as I", async () => {
+    const { fixOcrText } = await import("../src/ingest/layout.js");
+    expect(fixOcrText("| got court papers and | dont know.\n| need more time")).toBe("I got court papers and I dont know.\nI need more time");
+    expect(fixOcrText("|'m here")).toBe("I'm here");
+  });
+
+  it("leaves separators alone", async () => {
+    const { fixOcrText } = await import("../src/ingest/layout.js");
+    expect(fixOcrText("IN 46204 | (317) 555-0105")).toBe("IN 46204 | (317) 555-0105");
+    expect(fixOcrText("Phone | Email")).toBe("Phone | Email");
+  });
+
+  it("EV-03 OCR text has no lone bars before words", { timeout: 60_000 }, async () => {
+    const x = await extract(fs.readFileSync(path.join(SEED_DIR, "filings/pdf/EV-03.pdf")), "EV-03.pdf");
+    expect(x.text).not.toMatch(/(^|\s)\|\s+[a-z]/m);
+    expect(x.text).toMatch(/I dont know what to do/);
+  });
+});

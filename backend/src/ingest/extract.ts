@@ -5,7 +5,7 @@ import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist/types/src/display/api.js";
 import type { TextItem } from "pdfjs-dist/types/src/display/api.js";
 import { z } from "zod";
-import { assembleLines, cleanLines, formatFromMetrics, groupLines, type PdfItem } from "./layout.js";
+import { assembleLines, cleanLines, fixOcrText, formatFromMetrics, groupLines, type PdfItem } from "./layout.js";
 import { ocrImage } from "./ocr.js";
 
 export const FILE_KINDS = ["pdf", "png", "jpeg", "tiff", "docx", "txt"] as const;
@@ -66,7 +66,7 @@ export async function extract(buf: Uint8Array, name = ""): Promise<Extracted> {
     case "jpeg":
     case "tiff": {
       const r = await ocrImage(Buffer.from(buf));
-      return { kind, text: cleanLines(r.text.split("\n")), textLayer: false, format: { pages: 1 }, ocrConfidence: r.confidence, ocrPages: [1] };
+      return { kind, text: cleanLines(fixOcrText(r.text).split("\n")), textLayer: false, format: { pages: 1 }, ocrConfidence: r.confidence, ocrPages: [1] };
     }
     case "docx": {
       const r = await mammoth.extractRawText({ buffer: Buffer.from(buf) });
@@ -117,7 +117,7 @@ async function extractPdf(buf: Uint8Array): Promise<Extracted> {
       } else {
         const png = await renderPage(pdf, page);
         const r = await ocrImage(png);
-        lines.push(...r.text.split("\n"));
+        lines.push(...fixOcrText(r.text).split("\n"));
         ocrPages.push(p);
         confidences.push(r.confidence);
       }

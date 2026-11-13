@@ -99,6 +99,12 @@ describe("TR 88 guardrail and audit log", () => {
     expect(ok.status).toBe(200);
   });
 
+  it("filters the queue to open filings", async () => {
+    const open = (await request(app).get("/api/queue?status=open")).body as { id: string; status: string }[];
+    expect(open.every((r) => r.status === "new" || r.status === "in_review")).toBe(true);
+    expect(open.map((r) => r.id)).not.toContain("SC-01");
+  });
+
   it("rejects an unknown status and a missing actor", async () => {
     expect((await request(app).patch("/api/filings/CC-01").send({ status: "deleted", actor: "x" })).status).toBe(400);
     expect((await request(app).patch("/api/filings/CC-01").send({ status: "processed" })).status).toBe(400);

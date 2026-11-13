@@ -6,7 +6,7 @@ export function Queue() {
   const [rows, setRows] = useState<QueueRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [band, setBand] = useState("");
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useState("open");
 
   const load = useCallback(async () => {
     try {
@@ -46,6 +46,7 @@ export function Queue() {
         <label>
           Status{" "}
           <select value={status} onChange={(e) => setStatus(e.target.value)}>
+            <option value="open">Open (new or in review)</option>
             <option value="">All</option>
             {Object.entries(STATUS_LABEL).map(([k, v]) => (
               <option key={k} value={k}>
@@ -60,7 +61,7 @@ export function Queue() {
       </div>
       {busy && <p className="muted" role="status">Checking new filings. The queue updates every 5 seconds.</p>}
       {error && <p className="warn" role="alert">{error}</p>}
-      {rows && rows.length === 0 && <p className="empty">No filings yet. Upload one to start.</p>}
+      {rows && rows.length === 0 && <p className="empty">{band || status ? "No filings match these filters." : "No filings yet. Upload one to start."}</p>}
       {rows && rows.length > 0 && (
         <div className="table-wrap">
           <table>

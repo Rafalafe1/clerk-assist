@@ -131,3 +131,12 @@ export function assembleLines(lines: PdfLine[]): string[] {
   }
   return out;
 }
+
+/**
+ * Fix a common OCR misread: the pronoun "I" read as a vertical bar.
+ * Only a bar standing alone before a lowercase word or "'" changes, so separators like "IN 46204 | (317)" stay.
+ * Apply to OCR text only.
+ */
+export function fixOcrText(text: string): string {
+  return text.replace(/(^|[\s"“(])\|(?=\s+[a-z’']|['’][a-z])/gm, "$1I");
+}
