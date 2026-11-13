@@ -6,7 +6,9 @@
     "test": "vitest run",
     "eval": "tsx scripts/eval.ts",
     "typecheck": "tsc --noEmit",
-    "dev": "tsx watch src/main.ts", "start": "tsx src/main.ts"
+    "dev": "tsx watch src/main.ts",
+    "start": "tsx src/main.ts",
+    "snapshot": "tsx scripts/snapshot.ts"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",

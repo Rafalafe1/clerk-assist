@@ -9,3 +9,4 @@ dist/
 *.sqlite-wal
 *.sqlite-shm
 frontend/dist/
+frontend/dist-demo/

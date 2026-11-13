@@ -55,7 +55,7 @@ export function Queue() {
             ))}
           </select>
         </label>
-        <a className="button" href="#/upload">
+        <a className="button" href="#upload">
           Upload a filing
         </a>
       </div>
@@ -91,7 +91,7 @@ export function Queue() {
                     )}
                   </td>
                   <td>
-                    <a href={`#/filing/${encodeURIComponent(r.id)}`}>{r.title}</a>
+                    <a href={`#filing-${encodeURIComponent(r.id)}`}>{r.title}</a>
                     <div className="small muted">{r.id}</div>
                   </td>
                   <td>{r.case_type ?? "Not set"}</td>

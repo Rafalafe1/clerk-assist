@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ApiError, api } from "./api";
+import { ApiError, api, IS_DEMO } from "./api";
 import { go } from "./nav";
 
 const FILER_TYPES: [string, string][] = [
@@ -38,7 +38,7 @@ export function Upload() {
     setMsg(null);
     try {
       const r = await api.upload(form);
-      go(`#/filing/${encodeURIComponent(r.id)}`);
+      go(`#filing-${encodeURIComponent(r.id)}`);
     } catch (err) {
       setMsg(err instanceof ApiError ? (err.detail ?? err.code) : "Upload failed.");
     } finally {
@@ -57,13 +57,30 @@ export function Upload() {
     setMsg(null);
     try {
       await api.batch(file);
-      go("#/");
+      go("#queue");
     } catch (err) {
       setMsg(err instanceof ApiError ? (err.detail ?? err.code) : "Upload failed.");
     } finally {
       setBusy(false);
     }
   }
+
+  if (IS_DEMO)
+    return (
+      <section className="upload">
+        <h1>Upload a filing</h1>
+        <div className="card">
+          <p>Uploads are off in this hosted demo. It shows a snapshot of 14 synthetic filings already checked by the real backend.</p>
+          <p>
+            Locally, a clerk can upload a PDF, a scanned PDF or image (read with OCR), a Word file, plain text, or a JSONL batch. Each upload
+            is checked in the background and appears in the queue in a few seconds.
+          </p>
+          <p>
+            <a href="#queue">Back to the queue</a>
+          </p>
+        </div>
+      </section>
+    );
 
   return (
     <section className="upload">

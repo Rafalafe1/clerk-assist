@@ -119,7 +119,7 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
   return body as T;
 }
 
-export const api = {
+const httpApi = {
   queue: (q: { status?: string; band?: string } = {}) => {
     const p = new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][]);
     return call<QueueRow[]>(`/api/queue${p.size ? "?" + p : ""}`);
@@ -140,3 +140,11 @@ export const api = {
     }),
   recheck: (id: string) => call<{ id: string }>(`/api/filings/${encodeURIComponent(id)}/recheck?ai=off`, { method: "POST" }),
 };
+
+export type Api = typeof httpApi;
+
+/** True in the hosted read-only demo build (vite --mode demo). */
+export const IS_DEMO = import.meta.env.MODE === "demo";
+
+import { demoApi } from "./demo/demoApi";
+export const api: Api = IS_DEMO ? demoApi : httpApi;

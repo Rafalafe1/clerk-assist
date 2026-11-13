@@ -60,7 +60,7 @@ export function Filing({ id }: { id: string }) {
   return (
     <article className="filing">
       <p>
-        <a href="#/">← Back to queue</a>
+        <a href="#queue">← Back to queue</a>
       </p>
       <h1>{f.meta.title}</h1>
       <p className="muted small">
