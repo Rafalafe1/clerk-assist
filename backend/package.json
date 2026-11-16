@@ -8,7 +8,8 @@
     "typecheck": "tsc --noEmit",
     "dev": "tsx watch src/main.ts",
     "start": "tsx src/main.ts",
-    "snapshot": "tsx scripts/snapshot.ts"
+    "snapshot": "tsx scripts/snapshot.ts",
+    "build:hosted": "node scripts/copy-seed.mjs"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",

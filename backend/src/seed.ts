@@ -32,7 +32,7 @@ export function parseJsonl(raw: string): SeedFiling[] {
 }
 
 export function loadSeedFilings(): SeedFiling[] {
-  return parseJsonl(fs.readFileSync(dataFile(new URL("../../seed/filings.jsonl", import.meta.url), "seed/filings.jsonl"), "utf8"));
+  return parseJsonl(fs.readFileSync(dataFile([new URL("../../seed/filings.jsonl", import.meta.url), new URL("../seed-data/filings.jsonl", import.meta.url)], "seed/filings.jsonl"), "utf8"));
 }
 
 export function metaOf(f: SeedFiling) {

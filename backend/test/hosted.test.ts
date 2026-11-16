@@ -49,6 +49,28 @@ describe("hosted mode", () => {
     expect(dataFile(new URL("./missing.json", import.meta.url), "seed/filings.jsonl")).toBe(`${REPO_ROOT}/seed/filings.jsonl`);
   });
 
+  it("tries each candidate data file in order", () => {
+    const hit = dataFile([new URL("./missing.json", import.meta.url), new URL("../../seed/filings.jsonl", import.meta.url)], "x");
+    expect(hit).toBe(`${REPO_ROOT}/seed/filings.jsonl`);
+  });
+
+  it("reports startup errors as a code and file name only", async () => {
+    const { startupErrorCode } = await import("../src/hosted.js");
+    const e = Object.assign(new Error("ENOENT: no such file, open '/var/task/seed/rules_corpus.json' secret text"), {
+      code: "ENOENT",
+      path: "/var/task/seed/rules_corpus.json",
+    });
+    expect(startupErrorCode(e)).toBe("ENOENT rules_corpus.json");
+    expect(startupErrorCode("weird")).toBe("unknown");
+  });
+
+  it("serves the seeded demo through the hosted entry", async () => {
+    const { default: hosted } = await import("../src/hosted.js");
+    const s = (await request(hosted).get("/api/summary")).body;
+    expect(s.open).toBe(13);
+    expect(s.next_id).toBe("PO-01");
+  });
+
   it("reports hosted flags on health", async () => {
     const h = (await request(app).get("/api/health")).body;
     expect(h).toHaveProperty("hosted");

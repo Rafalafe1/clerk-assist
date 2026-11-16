@@ -17,10 +17,14 @@ export const SEED_DIR = path.join(REPO_ROOT, "seed");
 export const DATA_DIR = path.join(REPO_ROOT, "data");
 
 /**
- * Resolve a data file. `near` is a literal `new URL("...", import.meta.url)` so Vercel's bundler
- * sees the file and ships it. Falls back to the same file under the repo root.
+ * Resolve a data file. Each candidate is a literal `new URL("...", import.meta.url)` so Vercel's bundler
+ * sees the file and ships it. The hosted build also copies seed files into backend/seed-data.
+ * Falls back to the same file under the repo root.
  */
-export function dataFile(near: URL, fromRoot: string): string {
-  const p = fileURLToPath(near);
-  return fs.existsSync(p) ? p : path.join(REPO_ROOT, fromRoot);
+export function dataFile(near: URL | URL[], fromRoot: string): string {
+  for (const u of Array.isArray(near) ? near : [near]) {
+    const p = fileURLToPath(u);
+    if (fs.existsSync(p)) return p;
+  }
+  return path.join(REPO_ROOT, fromRoot);
 }
