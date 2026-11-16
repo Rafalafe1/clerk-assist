@@ -1,10 +1,8 @@
 // Typed wrapper around checker.js. checker.js is a port of seed/checker.js and must stay unchanged.
 import fs from "node:fs";
-import path from "node:path";
 import vm from "node:vm";
-import { fileURLToPath } from "node:url";
 import type { AiReply, AnalyzeResult, Citation, Expected, FilingMeta, Finding, ScoreResult } from "./types.js";
-import { REPO_ROOT } from "../paths.js";
+import { dataFile } from "../paths.js";
 
 interface CheckerApi {
   analyze(text: string, meta: FilingMeta): AnalyzeResult;
@@ -16,9 +14,7 @@ interface CheckerApi {
 
 // checker.js is a browser/CommonJS UMD file. Run it with a CommonJS-style module object so it stays byte-identical.
 function loadChecker(): CheckerApi {
-  // Next to this module in dev and tests; under the repo root when a hosted build moves compiled files.
-  const local = path.join(path.dirname(fileURLToPath(import.meta.url)), "checker.js");
-  const file = fs.existsSync(local) ? local : path.join(REPO_ROOT, "backend", "src", "checks", "checker.js");
+  const file = dataFile(new URL("./checker.js", import.meta.url), "backend/src/checks/checker.js");
   const src = fs.readFileSync(file, "utf8");
   const mod: { exports: unknown } = { exports: {} };
   const wrapper = vm.runInThisContext(`(function (module, exports) {\n${src}\n})`, { filename: file }) as (

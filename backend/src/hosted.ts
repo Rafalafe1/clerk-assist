@@ -1,12 +1,12 @@
-// Vercel serverless entry for the hosted test site. Synthetic data only.
+// Vercel entry for the hosted test site (the "backend" service in vercel.json). Synthetic data only.
 // Each cold start gets a fresh in-memory database loaded with the demo filings; uploads last until the instance stops.
 import express from "express";
-import { config } from "../backend/src/config.js";
-import { seedDemo } from "../backend/src/demo-seed.js";
-import { Jobs } from "../backend/src/jobs.js";
-import { log } from "../backend/src/log.js";
-import { createApp } from "../backend/src/server.js";
-import { Store } from "../backend/src/store.js";
+import { config } from "./config.js";
+import { seedDemo } from "./demo-seed.js";
+import { Jobs } from "./jobs.js";
+import { log } from "./log.js";
+import { createApp } from "./server.js";
+import { Store } from "./store.js";
 
 const store = new Store(":memory:");
 const jobs = new Jobs(store, config.JOB_CONCURRENCY);

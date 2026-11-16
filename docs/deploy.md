@@ -3,8 +3,11 @@
 A preliminary shared site so other teams can try Clerk Assist. Synthetic test filings only.
 
 ## How it works
-- The React app is built to `frontend/dist` and served as static files.
-- The Express API runs as one Vercel function, `api/index.ts`. `vercel.json` sends every `/api/*` request to it.
+- One Vercel project with two services (`vercel.json`, Vercel Services):
+  - `frontend`: the Vite React app in `frontend/`, built to `frontend/dist`. Public at `/`.
+  - `backend`: the Express API in `backend/`, entry `backend/src/hosted.ts`. Public at `/api/*`. It sees the full path, so routes keep their `/api` prefix.
+- No bindings. The frontend is static; the browser calls `/api` on the same domain, so no service calls another server-side.
+- Data files (`seed/rules_corpus.json`, `seed/filings.jsonl`, `checker.js`) are read through `new URL(..., import.meta.url)` so Vercel's bundler ships them with the function.
 - Vercel sets `VERCEL=1`, which turns on hosted mode in `backend/src/config.ts`:
   - The database is in memory. Each cold start loads the 12 seed filings plus one Spanish sample. Uploads last until the instance stops, then disappear.
   - OCR is off. Scanned PDFs and images end with the error `ocr_unavailable`. Text, Word, and PDFs with a text layer work.
@@ -22,7 +25,7 @@ PLAN.md asks for access control before any shared deployment. For this prelimina
 
 ## Deploy steps (GitHub import)
 1. Go to vercel.com/new and import the GitHub repo `Rafalafe1/clerk-assist`.
-2. Leave the root directory as the repo root. `vercel.json` sets install, build, output, and the function. Leave the framework preset as "Other".
+2. Leave the root directory as the repo root. `vercel.json` defines both services, their builds, and the public routes.
 3. No environment variables are needed.
 4. Deploy. Production deploys come from `main`. Each push to `main` redeploys.
 5. Check `https://<your-domain>/api/health`. It should show `"hosted": true, "ocr": false`.
@@ -33,4 +36,4 @@ Preview deployments (other branches) are behind Vercel login by default. The pro
 ```
 HOSTED=1 npm run dev
 ```
-`main.ts` does not load demo filings in this mode. To try the exact Vercel entry, import `api/index.ts` and call `app.listen(3002)`, then start the frontend with `API_PORT=3002`.
+`main.ts` does not load demo filings in this mode. To try the exact Vercel entry, import `backend/src/hosted.ts` and call `app.listen(3002)`, then start the frontend with `API_PORT=3002`.

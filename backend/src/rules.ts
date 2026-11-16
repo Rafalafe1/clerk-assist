@@ -1,7 +1,6 @@
 import fs from "node:fs";
-import path from "node:path";
 import { z } from "zod";
-import { SEED_DIR } from "./paths.js";
+import { dataFile } from "./paths.js";
 
 export const RuleSchema = z.object({
   id: z.string().min(1),
@@ -18,7 +17,7 @@ let cache: Rule[] | null = null;
 
 export function loadRules(): Rule[] {
   if (!cache) {
-    const raw: unknown = JSON.parse(fs.readFileSync(path.join(SEED_DIR, "rules_corpus.json"), "utf8"));
+    const raw: unknown = JSON.parse(fs.readFileSync(dataFile(new URL("../../seed/rules_corpus.json", import.meta.url), "seed/rules_corpus.json"), "utf8"));
     cache = z.array(RuleSchema).parse(raw);
   }
   return cache;

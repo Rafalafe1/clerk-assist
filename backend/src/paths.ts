@@ -15,3 +15,12 @@ export function findRoot(start: string, cwd = process.cwd()): string {
 export const REPO_ROOT = findRoot(here);
 export const SEED_DIR = path.join(REPO_ROOT, "seed");
 export const DATA_DIR = path.join(REPO_ROOT, "data");
+
+/**
+ * Resolve a data file. `near` is a literal `new URL("...", import.meta.url)` so Vercel's bundler
+ * sees the file and ships it. Falls back to the same file under the repo root.
+ */
+export function dataFile(near: URL, fromRoot: string): string {
+  const p = fileURLToPath(near);
+  return fs.existsSync(p) ? p : path.join(REPO_ROOT, fromRoot);
+}

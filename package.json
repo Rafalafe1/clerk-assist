@@ -13,7 +13,7 @@
     "test": "npm run test --workspaces --if-present",
     "eval": "npm run eval -w backend --",
     "lint": "eslint .",
-    "typecheck": "npm run typecheck --workspaces --if-present && tsc -p tsconfig.json",
+    "typecheck": "npm run typecheck --workspaces --if-present",
     "dev": "concurrently -n api,web \"npm run dev -w backend\" \"npm run dev -w frontend\""
   },
   "devDependencies": {

@@ -1,7 +1,6 @@
 import fs from "node:fs";
-import path from "node:path";
 import { z } from "zod";
-import { SEED_DIR } from "./paths.js";
+import { dataFile } from "./paths.js";
 import { EnvelopeSchema, ExpectedSchema, FormatSchema } from "./checks/types.js";
 
 export const SeedFilingSchema = z.object({
@@ -33,7 +32,7 @@ export function parseJsonl(raw: string): SeedFiling[] {
 }
 
 export function loadSeedFilings(): SeedFiling[] {
-  return parseJsonl(fs.readFileSync(path.join(SEED_DIR, "filings.jsonl"), "utf8"));
+  return parseJsonl(fs.readFileSync(dataFile(new URL("../../seed/filings.jsonl", import.meta.url), "seed/filings.jsonl"), "utf8"));
 }
 
 export function metaOf(f: SeedFiling) {

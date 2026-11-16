@@ -5,7 +5,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { setOcrEnabled } from "../src/ingest/extract.js";
 import { Jobs } from "../src/jobs.js";
 import { setLogSink } from "../src/log.js";
-import { findRoot, REPO_ROOT } from "../src/paths.js";
+import { dataFile, findRoot, REPO_ROOT } from "../src/paths.js";
 import { createApp } from "../src/server.js";
 import { Store } from "../src/store.js";
 
@@ -42,6 +42,11 @@ describe("hosted mode", () => {
   it("finds the repo root from a nested folder and falls back to cwd", () => {
     expect(findRoot(`${REPO_ROOT}/backend/src/checks`)).toBe(REPO_ROOT);
     expect(findRoot(os.tmpdir(), "/fallback")).toBe("/fallback");
+  });
+
+  it("resolves data files next to the source, or under the repo root", () => {
+    expect(dataFile(new URL("../../seed/rules_corpus.json", import.meta.url), "x")).toBe(`${REPO_ROOT}/seed/rules_corpus.json`);
+    expect(dataFile(new URL("./missing.json", import.meta.url), "seed/filings.jsonl")).toBe(`${REPO_ROOT}/seed/filings.jsonl`);
   });
 
   it("reports hosted flags on health", async () => {
