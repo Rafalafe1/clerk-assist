@@ -6,7 +6,8 @@ import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist/types/src/displa
 import type { TextItem } from "pdfjs-dist/types/src/display/api.js";
 import { z } from "zod";
 import { assembleLines, cleanLines, fixOcrText, formatFromMetrics, groupLines, type PdfItem } from "./layout.js";
-import { ocrImage } from "./ocr.js";
+import { OCR_ENABLED } from "../config.js";
+import type { OcrResult } from "./ocr.js";
 
 export const FILE_KINDS = ["pdf", "png", "jpeg", "tiff", "docx", "txt"] as const;
 export type FileKind = (typeof FILE_KINDS)[number];
@@ -32,6 +33,19 @@ export interface Extracted {
 /** Minimum non-space characters for a PDF page to count as having a text layer. */
 export const MIN_PAGE_CHARS = 30;
 const OCR_SCALE = 2;
+
+let ocrEnabled = OCR_ENABLED;
+/** Tests use this to check the hosted behavior. */
+export function setOcrEnabled(on: boolean): void {
+  ocrEnabled = on;
+}
+
+/** OCR loads tesseract.js only when needed, so the hosted site never pulls it in. */
+async function ocrImage(image: Buffer): Promise<OcrResult> {
+  if (!ocrEnabled) throw new ExtractError("ocr_unavailable");
+  const { ocrImage: run } = await import("./ocr.js");
+  return run(image);
+}
 
 export function detectKind(buf: Uint8Array, name = ""): FileKind | null {
   const b = (i: number) => buf[i] ?? -1;
@@ -80,7 +94,7 @@ export async function extract(buf: Uint8Array, name = ""): Promise<Extracted> {
 }
 
 export class ExtractError extends Error {
-  constructor(public code: "unsupported_type" | "unreadable_pdf" | "ocr_failed") {
+  constructor(public code: "unsupported_type" | "unreadable_pdf" | "ocr_failed" | "ocr_unavailable") {
     super(code);
   }
 }

@@ -9,7 +9,7 @@ export interface Span {
 }
 
 /** Filing text with highlighted spans and numbered markers. */
-export function DocText({ text, spans, label }: { text: string; spans: Span[]; label: string }) {
+export function DocText({ text, spans, label, idPrefix }: { text: string; spans: Span[]; label: string; idPrefix?: string }) {
   const live = spans.filter((s) => s.end > s.start && s.start >= 0 && s.end <= text.length);
   const pts = [...new Set([0, text.length, ...live.flatMap((s) => [s.start, s.end])])].sort((a, b) => a - b);
   const out: React.ReactNode[] = [];
@@ -28,7 +28,7 @@ export function DocText({ text, spans, label }: { text: string; spans: Span[]; l
     } else out.push(seg);
     for (const s of live.filter((x) => x.end === b))
       out.push(
-        <sup key={`n${i}-${s.n}`} className={`num ${MARK[s.behavior] ?? ""}`}>
+        <sup key={`n${i}-${s.n}`} id={idPrefix ? `${idPrefix}-${s.n}` : undefined} className={`num ${MARK[s.behavior] ?? ""}`}>
           {s.n}
         </sup>,
       );

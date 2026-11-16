@@ -20,7 +20,7 @@ const FEES: [string, string][] = [
   ["not_required", "No fee required"],
 ];
 
-export function Upload() {
+export function Upload({ hosted = false }: { hosted?: boolean }) {
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -85,7 +85,15 @@ export function Upload() {
   return (
     <section className="upload">
       <h1>Upload a filing</h1>
-      <p className="muted">Synthetic test filings only. Do not upload real filings or personal information.</p>
+      {hosted ? (
+        <div className="hosted-note" role="note">
+          <strong>Shared test site.</strong> Upload synthetic test filings only. Do not upload real filings or personal information. Uploads are
+          kept in memory and disappear when the site restarts. Scanned PDFs and images cannot be read here because OCR is off on this site;
+          use text, Word, or PDFs with a text layer.
+        </div>
+      ) : (
+        <p className="muted">Synthetic test filings only. Do not upload real filings or personal information.</p>
+      )}
       <form onSubmit={(e) => void submitOne(e)} className="card">
         <label>
           File (PDF, image, DOCX, or TXT, up to 10 MB)

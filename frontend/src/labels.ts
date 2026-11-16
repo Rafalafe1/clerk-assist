@@ -97,3 +97,13 @@ export function formatWhen(iso: string): string {
   const d = new Date(iso);
   return d.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
+
+const ERRORS: Record<string, string> = {
+  ocr_unavailable: "This looks like a scan or image. OCR is off on this site, so the text could not be read.",
+  ocr_failed: "The scan could not be read.",
+  unreadable_pdf: "The PDF could not be opened.",
+  unsupported_type: "This file type is not supported.",
+  interrupted: "Checking stopped when the server restarted. Check it again.",
+  pipeline_failed: "The checks could not finish.",
+};
+export const errorLabel = (code: string | null) => (code ? (ERRORS[code] ?? code.replace(/_/g, " ")) : "Unknown error");

@@ -25,7 +25,7 @@ beforeAll(async () => {
   expect(res.status).toBe(202);
   expect(res.body.ids).toHaveLength(12);
   await jobs.idle();
-  queue = (await request(app).get("/api/queue")).body;
+  queue = (await request(app).get("/api/queue?page_size=50")).body.rows;
 });
 
 afterAll(() => store.close());
@@ -100,9 +100,38 @@ describe("TR 88 guardrail and audit log", () => {
   });
 
   it("filters the queue to open filings", async () => {
-    const open = (await request(app).get("/api/queue?status=open")).body as { id: string; status: string }[];
+    const open = (await request(app).get("/api/queue?status=open&page_size=50")).body.rows as { id: string; status: string }[];
     expect(open.every((r) => r.status === "new" || r.status === "in_review")).toBe(true);
     expect(open.map((r) => r.id)).not.toContain("SC-01");
+  });
+
+  it("pages, sorts, and filters the queue by case type", async () => {
+    const p1 = (await request(app).get("/api/queue?page_size=5")).body;
+    expect(p1).toMatchObject({ total: 12, page: 1, page_size: 5 });
+    expect(p1.rows).toHaveLength(5);
+    expect(p1.case_types).toContain("CC");
+    const p3 = (await request(app).get("/api/queue?page_size=5&page=3")).body;
+    expect(p3.rows).toHaveLength(2);
+    const cc = (await request(app).get("/api/queue?case_type=CC")).body;
+    expect(cc.rows.length).toBeGreaterThan(0);
+    expect(cc.rows.every((r: { case_type: string }) => r.case_type === "CC")).toBe(true);
+    const newest = (await request(app).get("/api/queue?sort=received_desc&page_size=50")).body.rows as { received_at: string; rank: number }[];
+    const times = newest.map((r) => Date.parse(r.received_at));
+    expect([...times].sort((a, b) => b - a)).toEqual(times);
+    expect(newest.map((r) => r.rank).sort((a, b) => a - b)).toEqual(Array.from({ length: 12 }, (_, i) => i + 1));
+  });
+
+  it("rejects a bad page size or sort", async () => {
+    expect((await request(app).get("/api/queue?page_size=0")).status).toBe(400);
+    expect((await request(app).get("/api/queue?page_size=500")).status).toBe(400);
+    expect((await request(app).get("/api/queue?sort=random")).status).toBe(400);
+  });
+
+  it("summarizes open filings for the home screen", async () => {
+    const s = (await request(app).get("/api/summary")).body;
+    expect(s.next_id).toBe("PO-01");
+    expect(s.pinned).toBe(1);
+    expect(s.counts.now + s.counts.review + s.counts.complete).toBe(s.open - s.checking - s.errors);
   });
 
   it("rejects an unknown status and a missing actor", async () => {

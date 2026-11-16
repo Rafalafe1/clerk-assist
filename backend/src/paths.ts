@@ -1,8 +1,17 @@
+import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
-export const REPO_ROOT = path.resolve(here, "..", "..");
+/** Repo root: the nearest folder above this file with seed/rules_corpus.json. Hosted builds may move files, so fall back to cwd. */
+export function findRoot(start: string, cwd = process.cwd()): string {
+  for (let dir = start; ; dir = path.dirname(dir)) {
+    if (fs.existsSync(path.join(dir, "seed", "rules_corpus.json"))) return dir;
+    if (path.dirname(dir) === dir) return cwd;
+  }
+}
+
+export const REPO_ROOT = findRoot(here);
 export const SEED_DIR = path.join(REPO_ROOT, "seed");
 export const DATA_DIR = path.join(REPO_ROOT, "data");

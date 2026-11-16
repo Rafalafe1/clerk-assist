@@ -1,25 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ApiError, api, type FilingDetail, type Finding, type Rule, type Status } from "./api";
+import { ApiError, api, type FilingDetail, type Finding, type Rule } from "./api";
+import { DecisionBar } from "./DecisionBar";
 import { DocText, spansFor } from "./DocText";
-import { BAND_LABEL, catLabel, formatWhen, GROUPS, langLabel, MARK, MT_BANNER, STATUS_LABEL } from "./labels";
+import { History } from "./History";
+import { catLabel, errorLabel, formatWhen, GROUPS, langLabel, MARK, MT_BANNER } from "./labels";
 
-const ACTOR_KEY = "clerk-assist.actor";
+/** Note groups that start open. The rest start closed so the clerk sees what needs action first. */
+const OPEN_GROUPS = ["REJECT_PERMITTED", "FLAG", "FLAG_UNVERIFIED_CITATION", "DECLINE_ADVICE"];
 
-function readActor(): string {
-  try {
-    return localStorage.getItem(ACTOR_KEY) ?? "";
-  } catch {
-    return "";
-  }
-}
-
-function saveActor(v: string) {
-  try {
-    localStorage.setItem(ACTOR_KEY, v);
-  } catch {
-    /* storage unavailable; nothing to do */
-  }
-}
+type Tab = "notes" | "text" | "history";
+type Numbered = Finding & { n: number };
 
 let rulesCache: Promise<Rule[]> | null = null;
 function useRules(): Record<string, Rule> {
@@ -59,88 +49,75 @@ export function Filing({ id }: { id: string }) {
 
   return (
     <article className="filing">
-      <p>
-        <a href="#queue">← Back to queue</a>
-      </p>
-      <h1>{f.meta.title}</h1>
-      <p className="muted small">
+      <DecisionBar f={f} onChange={load} />
+      <p className="muted small meta">
         {f.id} · received {formatWhen(f.meta.received_at)} · {f.meta.filer_type?.replace(/_/g, " ")} · {f.meta.method}
         {f.meta.source_name ? ` · ${f.meta.source_name}` : ""}
       </p>
       {waiting && <p role="status">Checking this filing…</p>}
       {f.job_state === "error" && (
         <p className="warn" role="alert">
-          This filing could not be processed ({f.error}).{" "}
-          {f.original_text != null && (
+          This filing could not be processed. {errorLabel(f.error)}{" "}
+          {f.original_text != null && f.error !== "ocr_unavailable" && (
             <button type="button" onClick={() => void api.recheck(f.id).then(load)}>
               Check again
             </button>
           )}
         </p>
       )}
-      {f.job_state === "ready" && <Ready f={f} onChange={load} />}
+      {f.job_state === "ready" && <Ready key={f.id} f={f} />}
     </article>
   );
 }
 
-function Ready({ f, onChange }: { f: FilingDetail; onChange: () => Promise<void> }) {
+function Ready({ f }: { f: FilingDetail }) {
   const rules = useRules();
-  const numbered = useMemo(() => {
+  const [tab, setTab] = useState<Tab>("notes");
+  const [focus, setFocus] = useState<number | null>(null);
+  const numbered = useMemo<Numbered[]>(() => {
     const order = GROUPS.map(([b]) => b);
-    return [...f.findings]
-      .sort((a, b) => order.indexOf(a.behavior) - order.indexOf(b.behavior))
-      .map((x, i) => ({ ...x, n: i + 1 }));
+    return [...f.findings].sort((a, b) => order.indexOf(a.behavior) - order.indexOf(b.behavior)).map((x, i) => ({ ...x, n: i + 1 }));
   }, [f.findings]);
-  const nonEnglish = f.segments.some((s) => s.lang && s.lang !== "eng") || (f.language != null && f.language !== "eng");
-  const showBoth = f.translated;
-  const [view, setView] = useState<"en" | "orig">("en");
+
+  useEffect(() => {
+    if (tab !== "text" || focus == null) return;
+    const el = document.getElementById(`mark-en-${focus}`);
+    el?.scrollIntoView({ block: "center", behavior: "smooth" });
+    el?.classList.add("flash");
+    const t = setTimeout(() => el?.classList.remove("flash"), 1600);
+    return () => clearTimeout(t);
+  }, [tab, focus]);
+
+  const showInText = (n: number) => {
+    setFocus(n);
+    setTab("text");
+  };
+
+  const tabs: [Tab, string][] = [
+    ["notes", `Notes (${numbered.length})`],
+    ["text", "Filing text"],
+    ["history", `History (${f.events.length})`],
+  ];
 
   return (
     <>
-      <Verdict f={f} />
-      <StatusPanel f={f} onChange={onChange} />
-      {f.purged ? (
-        <p className="muted">The text was deleted under the retention policy. Status, score, and the audit log remain.</p>
-      ) : (
-        <div className="columns">
-          <section aria-label="Filing text">
-            {f.translated && <p className="mt-banner">{MT_BANNER}</p>}
-            {nonEnglish && !f.translated && (
-              <p className="mt-banner">
-                Part of this filing appears to be in {langLabel(f.segments.find((s) => s.lang && s.lang !== "eng")?.lang ?? f.language)}. Machine
-                translation is not available yet, so checks ran on the original text and may miss problems.
-              </p>
-            )}
-            {f.text_layer === false && (
-              <p className="note">Scanned document read with OCR{f.ocr_confidence != null ? ` (confidence ${f.ocr_confidence}%)` : ""}. The text may contain errors.</p>
-            )}
-            {showBoth && (
-              <div className="toggle" role="group" aria-label="Text version">
-                <button type="button" aria-pressed={view === "orig"} onClick={() => setView("orig")}>
-                  Original
-                </button>
-                <button type="button" aria-pressed={view === "en"} onClick={() => setView("en")}>
-                  English
-                </button>
-              </div>
-            )}
-            <div className={showBoth ? "pair" : undefined}>
-              {showBoth && (
-                <div className={view === "orig" ? "pane active" : "pane"}>
-                  <h2 className="small">Original</h2>
-                  <DocText text={f.original_text ?? ""} spans={spansFor(numbered, "orig")} label="Original filing text with highlighted notes" />
-                </div>
-              )}
-              <div className={!showBoth || view === "en" ? "pane active" : "pane"}>
-                {showBoth && <h2 className="small">English{f.translated ? " (machine translation)" : ""}</h2>}
-                <DocText text={f.english_text ?? ""} spans={spansFor(numbered, "en")} label="Filing text with highlighted notes" />
-              </div>
-            </div>
-          </section>
-          <Findings findings={numbered} rules={rules} text={f.english_text ?? ""} />
-        </div>
-      )}
-      <Events f={f} />
+      <div className="tabs" role="tablist" aria-label="Filing sections">
+        {tabs.map(([k, label]) => (
+          <button key={k} type="button" role="tab" id={`tab-${k}`} aria-selected={tab === k} aria-controls={`panel-${k}`} onClick={() => setTab(k)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="tabpanel">
+        {tab === "notes" && (
+          <>
+            <Verdict f={f} />
+            <Findings findings={numbered} rules={rules} text={f.english_text ?? ""} onShow={f.purged ? undefined : showInText} />
+          </>
+        )}
+        {tab === "text" && <TextTab f={f} numbered={numbered} />}
+        {tab === "history" && <History events={f.events} />}
+      </div>
     </>
   );
 }
@@ -148,106 +125,109 @@ function Ready({ f, onChange }: { f: FilingDetail; onChange: () => Promise<void>
 function Verdict({ f }: { f: FilingDetail }) {
   const t = f.triage;
   return (
-    <div className="verdict">
-      <div className={`stamp ${f.tr88?.reject ? "stamp-reject" : "stamp-ok"}`}>
-        <strong>{f.tr88?.reject ? "Rejection permitted" : "No rejection ground"}</strong>
-        <span>{f.tr88?.reason}</span>
-      </div>
-      {t && (
-        <div className="score">
-          <span className={`band band-${t.band}`}>{BAND_LABEL[t.band]}</span>
-          <span className="small muted">Priority score {t.score}</span>
-          <ul className="reasons">
-            {t.reasons.map((r, i) => (
-              <li key={i}>
-                {r.text}
-                {r.points ? <span className="muted"> (+{r.points})</span> : null}
-              </li>
-            ))}
-          </ul>
+    <details className="verdict-box" open>
+      <summary>
+        <span className={`stamp-chip ${f.tr88?.reject ? "stamp-reject" : "stamp-ok"}`}>{f.tr88?.reject ? "Rejection permitted" : "No rejection ground"}</span>
+        <span className="muted small">Why this filing is here</span>
+      </summary>
+      <div className="verdict">
+        <div className={`stamp ${f.tr88?.reject ? "stamp-reject" : "stamp-ok"}`}>
+          <span className="small muted">Trial Rule 88(A)(1)</span>
+          <span>{f.tr88?.reason}</span>
         </div>
-      )}
-    </div>
+        {t && (
+          <div className="score">
+            <span className="small muted">Priority score {t.score}</span>
+            <ul className="reasons">
+              {t.reasons.map((r, i) => (
+                <li key={i}>
+                  {r.text}
+                  {r.points ? <span className="muted"> (+{r.points})</span> : null}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
+    </details>
   );
 }
 
-function StatusPanel({ f, onChange }: { f: FilingDetail; onChange: () => Promise<void> }) {
-  const [actor, setActor] = useState(readActor);
-  const [note, setNote] = useState("");
-  const [msg, setMsg] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const options: Status[] = ["in_review", "processed", "returned_for_correction"];
-  if (f.tr88?.reject) options.push("rejected");
-
-  async function set(status: Status) {
-    if (!actor.trim()) {
-      setMsg("Enter your name first. It goes in the audit log.");
-      return;
-    }
-    setBusy(true);
-    setMsg(null);
-    try {
-      saveActor(actor.trim());
-      await api.setStatus(f.id, status, actor.trim(), note.trim());
-      setNote("");
-      await onChange();
-    } catch (e) {
-      setMsg(e instanceof ApiError ? (e.detail ?? e.code) : "Could not change the status.");
-    } finally {
-      setBusy(false);
-    }
-  }
+function TextTab({ f, numbered }: { f: FilingDetail; numbered: Numbered[] }) {
+  const [view, setView] = useState<"en" | "orig">("en");
+  if (f.purged) return <p className="muted">The text was deleted under the retention policy. Status, score, and the audit log remain.</p>;
+  const nonEnglish = f.segments.some((s) => s.lang && s.lang !== "eng") || (f.language != null && f.language !== "eng");
+  const showBoth = f.translated;
+  const alerts: [string, string][] = [];
+  if (nonEnglish && !f.translated)
+    alerts.push([
+      "Language not fully checked",
+      `Part of this filing appears to be in ${langLabel(f.segments.find((s) => s.lang && s.lang !== "eng")?.lang ?? f.language)}. Machine translation is not available yet, so checks ran on the original text and may miss problems.`,
+    ]);
+  if (f.text_layer === false)
+    alerts.push(["Scanned text", `Scanned document read with OCR${f.ocr_confidence != null ? ` (confidence ${f.ocr_confidence}%)` : ""}. The text may contain errors.`]);
 
   return (
-    <section className="status-panel" aria-label="Clerk decision">
-      <p>
-        Status: <strong>{STATUS_LABEL[f.status]}</strong>
-      </p>
-      <div className="row">
-        <label>
-          Your name{" "}
-          <input value={actor} onChange={(e) => setActor(e.target.value)} autoComplete="name" maxLength={80} />
-        </label>
-        <label className="grow">
-          Note (optional){" "}
-          <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={2000} />
-        </label>
-      </div>
-      <div className="row">
-        {options.map((s) => (
-          <button key={s} type="button" disabled={busy || f.status === s} className={s === "rejected" ? "danger" : undefined} onClick={() => void set(s)}>
-            {s === "rejected" ? "Reject (TR 88(A)(1))" : `Mark ${STATUS_LABEL[s]!.toLowerCase()}`}
-          </button>
-        ))}
-      </div>
-      {!f.tr88?.reject && <p className="small muted">Rejection is not available: this filing has no Trial Rule 88(A)(1) ground.</p>}
-      {msg && (
-        <p className="warn" role="alert">
-          {msg}
-        </p>
+    <section aria-label="Filing text">
+      {/* Machine translation label always stays visible (CLAUDE.md rule 7). */}
+      {f.translated && <p className="mt-banner">{MT_BANNER}</p>}
+      {alerts.length > 0 && (
+        <details className="alerts">
+          <summary>
+            Alerts ({alerts.length}): {alerts.map(([short]) => short).join(", ")}
+          </summary>
+          <ul>
+            {alerts.map(([, long], i) => (
+              <li key={i}>{long}</li>
+            ))}
+          </ul>
+        </details>
       )}
+      {showBoth && (
+        <div className="toggle" role="group" aria-label="Text version">
+          <button type="button" aria-pressed={view === "orig"} onClick={() => setView("orig")}>
+            Original
+          </button>
+          <button type="button" aria-pressed={view === "en"} onClick={() => setView("en")}>
+            English
+          </button>
+        </div>
+      )}
+      <div className={showBoth ? "pair" : undefined}>
+        {showBoth && (
+          <div className={view === "orig" ? "pane active" : "pane"}>
+            <h2 className="small">Original</h2>
+            <DocText text={f.original_text ?? ""} spans={spansFor(numbered, "orig")} label="Original filing text with highlighted notes" idPrefix="mark-orig" />
+          </div>
+        )}
+        <div className={!showBoth || view === "en" ? "pane active" : "pane"}>
+          {showBoth && <h2 className="small">English (machine translation)</h2>}
+          <DocText text={f.english_text ?? ""} spans={spansFor(numbered, "en")} label="Filing text with highlighted notes" idPrefix="mark-en" />
+        </div>
+      </div>
     </section>
   );
 }
 
-function Findings({ findings, rules, text }: { findings: (Finding & { n: number })[]; rules: Record<string, Rule>; text: string }) {
-  if (!findings.length) return <section className="findings"><p>No notes. The automatic checks found nothing to flag.</p></section>;
+function Findings({ findings, rules, text, onShow }: { findings: Numbered[]; rules: Record<string, Rule>; text: string; onShow?: (n: number) => void }) {
+  if (!findings.length) return <p className="empty">No notes. The automatic checks found nothing to flag.</p>;
   return (
     <section className="findings" aria-label="Notes">
       {GROUPS.map(([behavior, label]) => {
         const items = findings.filter((x) => x.behavior === behavior);
         if (!items.length) return null;
         return (
-          <div key={behavior}>
-            <h2>
-              {label} ({items.length})
-            </h2>
+          <details key={behavior} className="group" open={OPEN_GROUPS.includes(behavior)}>
+            <summary>
+              <span className={`dot ${MARK[behavior] ?? ""}`} aria-hidden="true" />
+              {label} <span className="count">{items.length}</span>
+            </summary>
             <ol className="finding-list">
               {items.map((x) => (
-                <FindingCard key={x.n} f={x} rules={rules} text={text} />
+                <FindingCard key={x.n} f={x} rules={rules} text={text} onShow={onShow} />
               ))}
             </ol>
-          </div>
+          </details>
         );
       })}
     </section>
@@ -258,16 +238,22 @@ function clip(s: string) {
   return s.length > 220 ? s.slice(0, 217) + "…" : s;
 }
 
-function FindingCard({ f, rules, text }: { f: Finding & { n: number }; rules: Record<string, Rule>; text: string }) {
+function FindingCard({ f, rules, text, onShow }: { f: Numbered; rules: Record<string, Rule>; text: string; onShow?: (n: number) => void }) {
   const rs = f.rule_ids.map((id) => rules[id]).filter((r): r is Rule => !!r);
+  const located = f.start != null && f.end != null && f.end > f.start;
   return (
     <li className="finding">
       <div className="fhead">
         <span className={`badge ${MARK[f.behavior] ?? ""}`}>{f.n}</span>
         <span className="fcat">{catLabel(f.category)}</span>
+        {located && onShow && (
+          <button type="button" className="link small" onClick={() => onShow(f.n)}>
+            Show in text
+          </button>
+        )}
         <span className="src">{f.source}</span>
       </div>
-      {f.start != null && f.end != null && f.end > f.start && <blockquote>{clip(text.slice(f.start, f.end))}</blockquote>}
+      {located && <blockquote>{clip(text.slice(f.start!, f.end!))}</blockquote>}
       {f.clerk_note && <p>{f.clerk_note}</p>}
       {f.question && (
         <p className="ask">
@@ -298,22 +284,5 @@ function FindingCard({ f, rules, text }: { f: Finding & { n: number }; rules: Re
         </details>
       )}
     </li>
-  );
-}
-
-function Events({ f }: { f: FilingDetail }) {
-  return (
-    <details className="events">
-      <summary>Audit log ({f.events.length})</summary>
-      <ul>
-        {f.events.map((e) => (
-          <li key={e.id}>
-            {formatWhen(e.at)}: {e.actor ?? "system"} · {e.action.replace(/_/g, " ")}
-            {e.from_status && e.to_status ? ` from ${STATUS_LABEL[e.from_status] ?? e.from_status} to ${STATUS_LABEL[e.to_status] ?? e.to_status}` : ""}
-            {e.note ? ` · “${e.note}”` : ""}
-          </li>
-        ))}
-      </ul>
-    </details>
   );
 }

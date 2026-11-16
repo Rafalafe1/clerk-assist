@@ -33,6 +33,40 @@ export interface QueueRow {
   error: string | null;
 }
 
+export type QueueSort = "priority" | "received_asc" | "received_desc";
+
+export interface QueueQuery {
+  status?: string;
+  band?: string;
+  case_type?: string;
+  sort?: QueueSort;
+  page?: number;
+  page_size?: number;
+}
+
+export interface QueuePage {
+  rows: QueueRow[];
+  total: number;
+  page: number;
+  page_size: number;
+  case_types: string[];
+}
+
+export interface Summary {
+  open: number;
+  counts: Record<Band, number>;
+  checking: number;
+  errors: number;
+  pinned: number;
+  next_id: string | null;
+}
+
+export interface Health {
+  ok: boolean;
+  hosted?: boolean;
+  ocr?: boolean;
+}
+
 export interface Finding {
   id: number;
   behavior: string;
@@ -120,10 +154,12 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 const httpApi = {
-  queue: (q: { status?: string; band?: string } = {}) => {
-    const p = new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][]);
-    return call<QueueRow[]>(`/api/queue${p.size ? "?" + p : ""}`);
+  queue: (q: QueueQuery = {}) => {
+    const p = new URLSearchParams(Object.entries(q).filter(([, v]) => v !== undefined && v !== "").map(([k, v]) => [k, String(v)]));
+    return call<QueuePage>(`/api/queue${p.size ? "?" + p : ""}`);
   },
+  summary: () => call<Summary>("/api/summary"),
+  health: () => call<Health>("/api/health"),
   filing: (id: string) => call<FilingDetail>(`/api/filings/${encodeURIComponent(id)}`),
   rules: () => call<Rule[]>("/api/rules"),
   upload: (form: FormData) => call<{ id: string; job_state: JobState }>("/api/filings", { method: "POST", body: form }),

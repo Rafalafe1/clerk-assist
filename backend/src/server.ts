@@ -1,25 +1,27 @@
 // Express app and routes. createApp() is used by tests; main.ts starts the server.
-import crypto from "node:crypto";
 import path from "node:path";
 import express, { type NextFunction, type Request, type Response } from "express";
 import multer from "multer";
 import { z } from "zod";
 import { FLAG_FAMILY } from "./checks/index.js";
-import { EnvelopeSchema } from "./checks/types.js";
-import { config, LIMITS } from "./config.js";
+import { config, HOSTED, LIMITS, OCR_ENABLED, SYNC_JOBS } from "./config.js";
 import type { Jobs } from "./jobs.js";
+import { addBatch, newId } from "./batch.js";
 import { log } from "./log.js";
 import { ruleCites } from "./pipeline.js";
 import { loadRules } from "./rules.js";
 import { parseJsonl } from "./seed.js";
 import { STATUSES, type FilingRow, type Store } from "./store.js";
-import { BANDS } from "./triage/config.js";
-import { compareQueue, scoreFiling, type Triage } from "./triage/score.js";
+import { BANDS, type BandId } from "./triage/config.js";
+import { PAGE_SIZE_DEFAULT, PAGE_SIZE_MAX, QUEUE_SORTS, queueView, summarize } from "./triage/queue-view.js";
+import { scoreFiling, type Triage } from "./triage/score.js";
 
 export interface AppDeps {
   store: Store;
   jobs: Jobs;
   now?: () => Date;
+  /** Finish checks before responding to an upload. On for the hosted site, where work after the response may be cut off. */
+  syncJobs?: boolean;
 }
 
 // Same vocabulary as the seed filings, which checker.js reads.
@@ -47,10 +49,12 @@ const PatchBody = z.object({
 const QueueQuery = z.object({
   // "open" means still waiting on the clerk: new or in review.
   status: z.enum([...STATUSES, "open"]).optional(),
-  band: z.enum(BANDS.map((b) => b.id) as [string, ...string[]]).optional(),
+  band: z.enum(BANDS.map((b) => b.id) as [BandId, ...BandId[]]).optional(),
+  case_type: z.string().trim().max(10).optional(),
+  sort: z.enum(QUEUE_SORTS).default("priority"),
+  page: z.coerce.number().int().min(1).default(1),
+  page_size: z.coerce.number().int().min(1).max(PAGE_SIZE_MAX).default(PAGE_SIZE_DEFAULT),
 });
-
-const OPEN_STATUSES: string[] = ["new", "in_review"];
 
 const RecheckQuery = z.object({ ai: z.enum(["off", "quick", "thorough"]).default("off") });
 
@@ -69,9 +73,6 @@ function envelopeFromFee(fee: z.infer<typeof Fee>) {
   };
 }
 
-function newId(): string {
-  return "F-" + crypto.randomBytes(4).toString("hex").toUpperCase();
-}
 
 class HttpError extends Error {
   constructor(
@@ -83,7 +84,7 @@ class HttpError extends Error {
   }
 }
 
-export function createApp({ store, jobs, now = () => new Date() }: AppDeps) {
+export function createApp({ store, jobs, now = () => new Date(), syncJobs = SYNC_JOBS }: AppDeps) {
   const app = express();
   const upload = multer({
     storage: multer.memoryStorage(),
@@ -133,14 +134,14 @@ export function createApp({ store, jobs, now = () => new Date() }: AppDeps) {
   }
 
   app.get("/api/health", (_req, res) => {
-    res.json({ ok: true, ai: false, translation: false });
+    res.json({ ok: true, ai: false, translation: false, hosted: HOSTED, ocr: OCR_ENABLED });
   });
 
   app.get("/api/rules", (_req, res) => {
     res.json(loadRules());
   });
 
-  app.post("/api/filings", upload.single("file"), (req, res) => {
+  app.post("/api/filings", upload.single("file"), async (req, res) => {
     const fields = UploadFields.parse(req.body ?? {});
     const file = req.file;
     if (!file && !fields.text?.trim()) throw new HttpError(400, "missing_input", "Attach a file or paste text.");
@@ -168,10 +169,11 @@ export function createApp({ store, jobs, now = () => new Date() }: AppDeps) {
       received_at,
     });
     log("filing_received", { id, bytes: file?.size ?? fields.text?.length ?? 0, kind: file ? "file" : "text" });
-    res.status(202).json({ id, job_state: "queued" });
+    if (syncJobs) await jobs.idle();
+    res.status(202).json({ id, job_state: store.getFiling(id)?.job_state ?? "queued" });
   });
 
-  app.post("/api/filings/batch", upload.single("file"), express.text({ type: ["text/*", "application/x-ndjson", "application/jsonl"], limit: "10mb" }), (req, res) => {
+  app.post("/api/filings/batch", upload.single("file"), express.text({ type: ["text/*", "application/x-ndjson", "application/jsonl"], limit: "10mb" }), async (req, res) => {
     const raw = req.file ? req.file.buffer.toString("utf8") : typeof req.body === "string" ? req.body : "";
     if (!raw.trim()) throw new HttpError(400, "missing_input", "Send JSONL as the request body or as a file.");
     let rows;
@@ -180,41 +182,16 @@ export function createApp({ store, jobs, now = () => new Date() }: AppDeps) {
     } catch {
       throw new HttpError(400, "invalid_jsonl", "Each line must be a synthetic filing in the seed format.");
     }
-    const ids: string[] = [];
-    rows.forEach((r, i) => {
-      let id = r.id.replace(/[^\w-]/g, "").slice(0, 40) || newId();
-      if (store.getFiling(id)) id = `${id}-${crypto.randomBytes(2).toString("hex")}`;
-      // Keep seed order as arrival order so ties sort oldest first.
-      const received_at = new Date(now().getTime() - (rows.length - i) * 1000).toISOString();
-      store.insertFiling({
-        id,
-        received_at,
-        source_name: `${r.id}.jsonl`,
-        mime: "application/jsonl",
-        filer_type: r.filer_type,
-        method: r.method,
-        envelope: EnvelopeSchema.parse(r.envelope),
-        meta: { title: r.title, case_type: r.case_type, case_type_label: r.case_type_label, seed_id: r.id },
-      });
-      jobs.enqueue(id, {
-        source: { kind: "text", text: r.text, format: r.format, text_layer: r.text_layer ?? undefined },
-        filer_type: r.filer_type,
-        method: r.method,
-        envelope: r.envelope,
-        received_at,
-      });
-      ids.push(id);
-    });
+    const ids = addBatch(store, jobs, rows, now());
     log("batch_received", { count: ids.length });
+    if (syncJobs) await jobs.idle();
     res.status(202).json({ ids });
   });
 
-  app.get("/api/queue", (req, res) => {
-    const q = QueueQuery.parse(req.query);
-    const rows = store
-      .listFilings()
-      .map((f) => ({ f, triage: currentTriage(f) }))
-      .map(({ f, triage }) => ({
+  function queueRows() {
+    return store.listFilings().map((f) => {
+      const triage = currentTriage(f);
+      return {
         id: f.id,
         title: titleOf(f),
         case_type: (f.meta.case_type as string | undefined) ?? null,
@@ -226,14 +203,16 @@ export function createApp({ store, jobs, now = () => new Date() }: AppDeps) {
         status: f.status,
         job_state: f.job_state,
         error: f.error,
-      }))
-      .filter((r) => {
-        const statusOk = !q.status || (q.status === "open" ? OPEN_STATUSES.includes(r.status) : r.status === q.status);
-        return statusOk && (!q.band || r.triage.band === q.band);
-      });
-    const ready = rows.filter((r) => r.job_state === "ready").sort(compareQueue);
-    const other = rows.filter((r) => r.job_state !== "ready").sort((a, b) => a.received_at.localeCompare(b.received_at));
-    res.json([...ready.map((r, i) => ({ rank: i + 1, ...r })), ...other.map((r) => ({ rank: null, ...r }))]);
+      };
+    });
+  }
+
+  app.get("/api/queue", (req, res) => {
+    res.json(queueView(queueRows(), QueueQuery.parse(req.query)));
+  });
+
+  app.get("/api/summary", (_req, res) => {
+    res.json(summarize(queueRows()));
   });
 
   app.get("/api/filings/:id", (req, res) => {
@@ -272,7 +251,7 @@ export function createApp({ store, jobs, now = () => new Date() }: AppDeps) {
     });
   });
 
-  app.post("/api/filings/:id/recheck", (req, res) => {
+  app.post("/api/filings/:id/recheck", async (req, res) => {
     const q = RecheckQuery.parse(req.query);
     if (q.ai !== "off") throw new HttpError(400, "ai_not_available", "The AI pass is not built yet.");
     const f = store.getFiling(req.params.id);
@@ -287,6 +266,7 @@ export function createApp({ store, jobs, now = () => new Date() }: AppDeps) {
       envelope: f.envelope,
       received_at: f.received_at,
     });
+    if (syncJobs) await jobs.idle();
     res.status(202).json({ id: f.id, job_state: "queued" });
   });
 

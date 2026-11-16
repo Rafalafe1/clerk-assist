@@ -1,11 +1,11 @@
 // Read-only API for the hosted demo. Serves a snapshot of real backend responses (synthetic data).
 // Status changes follow the same guardrails as the backend and are kept only in this browser.
-import { ApiError, type EventRow, type FilingDetail, type QueueRow, type Rule, type Status } from "../api";
+import { queueView, summarize } from "../../../backend/src/triage/queue-view";
+import { ApiError, type EventRow, type FilingDetail, type Health, type QueuePage, type QueueQuery, type QueueRow, type Rule, type Status, type Summary } from "../api";
 import snapshot from "./snapshot.json";
 
 const data = snapshot as unknown as { queue: QueueRow[]; filings: Record<string, FilingDetail>; rules: Rule[] };
 const STORE_KEY = "clerk-assist.demo.v1";
-const OPEN: Status[] = ["new", "in_review"];
 const FLAGS = ["FLAG", "FLAG_UNVERIFIED_CITATION", "FLAG_BREVITY"];
 
 type Local = Record<string, { status: Status; events: EventRow[] }>;
@@ -28,18 +28,15 @@ function writeLocal() {
 
 const statusOf = (id: string): Status => local[id]?.status ?? data.filings[id]?.status ?? "new";
 
+const rows = (): QueueRow[] => data.queue.map((r) => ({ ...r, status: statusOf(r.id) }));
+
 const delay = <T>(v: T) => new Promise<T>((r) => setTimeout(() => r(structuredClone(v)), 60));
 const off = () => Promise.reject(new ApiError(501, "demo", "Uploads are off in this hosted demo. Run the app locally to upload and check new filings."));
 
 export const demoApi = {
-  queue: (q: { status?: string; band?: string } = {}) => {
-    const rows = data.queue
-      .map((r) => ({ ...r, status: statusOf(r.id) }))
-      .filter((r) => !q.status || (q.status === "open" ? OPEN.includes(r.status) : r.status === q.status))
-      .filter((r) => !q.band || r.triage.band === q.band)
-      .map((r, i) => ({ ...r, rank: r.job_state === "ready" ? i + 1 : null }));
-    return delay(rows);
-  },
+  queue: (q: QueueQuery = {}) => delay(queueView(rows(), q) as QueuePage),
+  summary: () => delay(summarize(rows()) as Summary),
+  health: () => delay<Health>({ ok: true, hosted: false, ocr: false }),
   filing: (id: string) => {
     const f = data.filings[id];
     if (!f) return Promise.reject(new ApiError(404, "not_found"));

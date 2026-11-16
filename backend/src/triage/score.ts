@@ -85,21 +85,5 @@ export function scoreFiling(t: TriageInput): Triage {
   return { score, band: band.id, bandLabel: band.label, pin, reasons };
 }
 
-const BAND_RANK: Record<BandId, number> = { now: 0, review: 1, complete: 2 };
-
-export interface Sortable {
-  id: string;
-  triage: Pick<Triage, "score" | "band" | "pin">;
-  received_at: string;
-}
-
-/** Pinned first, then band, then score (high first), then oldest received, then id for stability. */
-export function compareQueue(a: Sortable, b: Sortable): number {
-  return (
-    Number(!!b.triage.pin) - Number(!!a.triage.pin) ||
-    BAND_RANK[a.triage.band] - BAND_RANK[b.triage.band] ||
-    b.triage.score - a.triage.score ||
-    Date.parse(a.received_at) - Date.parse(b.received_at) ||
-    a.id.localeCompare(b.id)
-  );
-}
+// Queue order lives in queue-view.ts (pure, shared with the demo build).
+export { compareQueue, type Sortable } from "./queue-view.js";
