@@ -17,7 +17,7 @@ let cache: Rule[] | null = null;
 
 export function loadRules(): Rule[] {
   if (!cache) {
-    const raw: unknown = JSON.parse(fs.readFileSync(dataFile([new URL("../../seed/rules_corpus.json", import.meta.url), new URL("../seed-data/rules_corpus.json", import.meta.url)], "seed/rules_corpus.json"), "utf8"));
+    const raw: unknown = JSON.parse(fs.readFileSync(dataFile(new URL("../../seed/rules_corpus.json", import.meta.url), "seed/rules_corpus.json"), "utf8"));
     cache = z.array(RuleSchema).parse(raw);
   }
   return cache;

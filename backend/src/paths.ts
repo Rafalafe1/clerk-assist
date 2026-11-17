@@ -18,7 +18,7 @@ export const DATA_DIR = path.join(REPO_ROOT, "data");
 
 /**
  * Resolve a data file. Each candidate is a literal `new URL("...", import.meta.url)` so Vercel's bundler
- * sees the file and ships it. The hosted build also copies seed files into backend/seed-data.
+ * sees the file and ships it.
  * Falls back to the same file under the repo root.
  */
 export function dataFile(near: URL | URL[], fromRoot: string): string {

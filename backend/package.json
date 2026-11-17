@@ -9,7 +9,7 @@
     "dev": "tsx watch src/main.ts",
     "start": "tsx src/main.ts",
     "snapshot": "tsx scripts/snapshot.ts",
-    "build:hosted": "node scripts/copy-seed.mjs"
+    "build:hosted": "tsc -p tsconfig.build.json"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",

@@ -71,19 +71,18 @@ describe("hosted mode", () => {
     expect(s.next_id).toBe("PO-01");
   });
 
-  // Vercel's Express preset ignored our entrypoint setting and loaded the first file named
-  // app, index, or server, which crashed because it had no default export. Keep exactly one.
-  it("has exactly one Vercel entry candidate, and it exports the app", async () => {
+  // Vercel Services sent every request to the backend, so the site now uses one static build plus
+  // api/index.js. Guard the wiring: the function vercel.json names exists and loads the hosted entry.
+  it("vercel.json points /api at a function that loads the hosted entry", async () => {
     const fs = await import("node:fs");
     const path = await import("node:path");
-    const backend = path.join(REPO_ROOT, "backend");
-    const candidates = ["", "src"].flatMap((dir) =>
-      fs
-        .readdirSync(path.join(backend, dir))
-        .filter((f) => /^(app|index|server)\.(c|m)?[jt]s$/.test(f))
-        .map((f) => path.posix.join(dir, f)),
-    );
-    expect(candidates).toEqual(["src/index.ts"]);
+    const cfg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "vercel.json"), "utf8"));
+    expect(cfg.services).toBeUndefined();
+    expect(cfg.rewrites).toContainEqual({ source: "/api/(.*)", destination: "/api" });
+    expect(Object.keys(cfg.functions)).toEqual(["api/index.js"]);
+    const fn = fs.readFileSync(path.join(REPO_ROOT, "api/index.js"), "utf8");
+    expect(fn).toMatch(/from "\.\.\/backend\/dist\/index\.js"/);
+    expect(fs.existsSync(path.join(REPO_ROOT, "backend/src/index.ts"))).toBe(true);
     const { default: entry } = await import("../src/index.js");
     expect(typeof entry).toBe("function");
   });
