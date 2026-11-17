@@ -2,11 +2,11 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "installCommand": "npm install",
-  "buildCommand": "npm run build:hosted -w backend && npm run build -w frontend",
+  "buildCommand": "cd backend && npm run build:hosted && cd ../frontend && npm run build",
   "outputDirectory": "frontend/dist",
   "functions": {
     "api/index.js": {
-      "includeFiles": "{seed/rules_corpus.json,seed/filings.jsonl,backend/src/checks/checker.js,node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs}",
+      "includeFiles": "{seed/rules_corpus.json,seed/filings.jsonl,backend/src/checks/checker.js,node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs,node_modules/better-sqlite3/prebuilds/linux-x64.node}",
       "maxDuration": 30
     }
   },

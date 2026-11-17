@@ -80,6 +80,8 @@ describe("hosted mode", () => {
     expect(cfg.services).toBeUndefined();
     expect(cfg.rewrites).toContainEqual({ source: "/api/(.*)", destination: "/api" });
     expect(Object.keys(cfg.functions)).toEqual(["api/index.js"]);
+    // Vercel's npm rejected `-w backend` ("No workspaces found"), so the build changes folders instead.
+    expect(cfg.buildCommand).not.toMatch(/(^|\s)(-w|--workspace)\b/);
     const fn = fs.readFileSync(path.join(REPO_ROOT, "api/index.js"), "utf8");
     expect(fn).toMatch(/from "\.\.\/backend\/dist\/index\.js"/);
     expect(fs.existsSync(path.join(REPO_ROOT, "backend/src/index.ts"))).toBe(true);

@@ -4,10 +4,10 @@ A preliminary shared site so other teams can try Clerk Assist. Synthetic test fi
 
 ## How it works
 - One Vercel project, no Vercel Services (they routed every request to the backend). `vercel.json`:
-  - Build: `npm run build:hosted -w backend` compiles the backend to plain JavaScript in `backend/dist`, then `npm run build -w frontend` builds the static site to `frontend/dist`.
+  - Build: `cd backend && npm run build:hosted` compiles the backend to plain JavaScript in `backend/dist`, then `cd ../frontend && npm run build` builds the static site to `frontend/dist`.
   - The static site is served at `/`. The app uses hash links (`#queue`), so no fallback route is needed.
   - `/api/*` is rewritten to the function `api/index.js`, which loads `backend/dist/index.js`. Express sees the original path, so routes keep their `/api` prefix.
-- Data files (`seed/rules_corpus.json`, `seed/filings.jsonl`, `checker.js`, the PDF worker) are listed in `includeFiles` so they ship with the function.
+- Data files (`seed/rules_corpus.json`, `seed/filings.jsonl`, `checker.js`, the PDF worker, the Linux SQLite binary) are listed in `includeFiles` so they ship with the function.
 - Vercel sets `VERCEL=1`, which turns on hosted mode in `backend/src/config.ts`:
   - The database is in memory. Each cold start loads the 12 seed filings plus one Spanish sample. Uploads last until the instance stops, then disappear.
   - OCR is off. Scanned PDFs and images end with the error `ocr_unavailable`. Text, Word, and PDFs with a text layer work.
