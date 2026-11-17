@@ -7,7 +7,7 @@ import { config } from "./config.js";
 import { seedDemo } from "./demo-seed.js";
 import { Jobs } from "./jobs.js";
 import { log } from "./log.js";
-import { createApp } from "./server.js";
+import { createApp } from "./create-app.js";
 import { Store } from "./store.js";
 
 /** Error code plus file name only. Never the message, which could carry filing text. */

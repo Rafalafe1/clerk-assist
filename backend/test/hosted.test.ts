@@ -6,7 +6,7 @@ import { setOcrEnabled } from "../src/ingest/extract.js";
 import { Jobs } from "../src/jobs.js";
 import { setLogSink } from "../src/log.js";
 import { dataFile, findRoot, REPO_ROOT } from "../src/paths.js";
-import { createApp } from "../src/server.js";
+import { createApp } from "../src/create-app.js";
 import { Store } from "../src/store.js";
 
 setLogSink(() => {});
@@ -55,7 +55,7 @@ describe("hosted mode", () => {
   });
 
   it("reports startup errors as a code and file name only", async () => {
-    const { startupErrorCode } = await import("../src/hosted.js");
+    const { startupErrorCode } = await import("../src/index.js");
     const e = Object.assign(new Error("ENOENT: no such file, open '/var/task/seed/rules_corpus.json' secret text"), {
       code: "ENOENT",
       path: "/var/task/seed/rules_corpus.json",
@@ -65,10 +65,27 @@ describe("hosted mode", () => {
   });
 
   it("serves the seeded demo through the hosted entry", async () => {
-    const { default: hosted } = await import("../src/hosted.js");
+    const { default: hosted } = await import("../src/index.js");
     const s = (await request(hosted).get("/api/summary")).body;
     expect(s.open).toBe(13);
     expect(s.next_id).toBe("PO-01");
+  });
+
+  // Vercel's Express preset ignored our entrypoint setting and loaded the first file named
+  // app, index, or server, which crashed because it had no default export. Keep exactly one.
+  it("has exactly one Vercel entry candidate, and it exports the app", async () => {
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const backend = path.join(REPO_ROOT, "backend");
+    const candidates = ["", "src"].flatMap((dir) =>
+      fs
+        .readdirSync(path.join(backend, dir))
+        .filter((f) => /^(app|index|server)\.(c|m)?[jt]s$/.test(f))
+        .map((f) => path.posix.join(dir, f)),
+    );
+    expect(candidates).toEqual(["src/index.ts"]);
+    const { default: entry } = await import("../src/index.js");
+    expect(typeof entry).toBe("function");
   });
 
   it("reports hosted flags on health", async () => {

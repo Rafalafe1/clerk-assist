@@ -1,7 +1,7 @@
 import { config } from "./config.js";
 import { Jobs } from "./jobs.js";
 import { log } from "./log.js";
-import { createApp } from "./server.js";
+import { createApp } from "./create-app.js";
 import { Store } from "./store.js";
 
 const store = new Store(config.DB_PATH);

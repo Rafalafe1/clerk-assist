@@ -7,7 +7,7 @@ import { seedDemo } from "../src/demo-seed.js";
 import { Jobs } from "../src/jobs.js";
 import { setLogSink } from "../src/log.js";
 import { REPO_ROOT, SEED_DIR } from "../src/paths.js";
-import { createApp } from "../src/server.js";
+import { createApp } from "../src/create-app.js";
 import { closeOcr } from "../src/ingest/ocr.js";
 import { Store } from "../src/store.js";
 

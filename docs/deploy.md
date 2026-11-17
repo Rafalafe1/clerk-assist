@@ -5,7 +5,7 @@ A preliminary shared site so other teams can try Clerk Assist. Synthetic test fi
 ## How it works
 - One Vercel project with two services (`vercel.json`, Vercel Services):
   - `frontend`: the Vite React app in `frontend/`, built to `frontend/dist`. Public at `/`.
-  - `backend`: the Express API in `backend/`, entry `backend/src/hosted.ts`. Public at `/api/*`. It sees the full path, so routes keep their `/api` prefix.
+  - `backend`: the Express API in `backend/`, entry `backend/src/index.ts`. Public at `/api/*`. It sees the full path, so routes keep their `/api` prefix.
 - No bindings. The frontend is static; the browser calls `/api` on the same domain, so no service calls another server-side.
 - Data files (`seed/rules_corpus.json`, `seed/filings.jsonl`, `checker.js`) are read through `new URL(..., import.meta.url)` so Vercel's bundler ships them with the function.
 - Vercel sets `VERCEL=1`, which turns on hosted mode in `backend/src/config.ts`:
@@ -36,4 +36,4 @@ Preview deployments (other branches) are behind Vercel login by default. The pro
 ```
 HOSTED=1 npm run dev
 ```
-`main.ts` does not load demo filings in this mode. To try the exact Vercel entry, import `backend/src/hosted.ts` and call `app.listen(3002)`, then start the frontend with `API_PORT=3002`.
+`main.ts` does not load demo filings in this mode. To try the exact Vercel entry, import `backend/src/index.ts` and call `app.listen(3002)`, then start the frontend with `API_PORT=3002`.
