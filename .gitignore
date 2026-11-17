@@ -12,8 +12,6 @@ frontend/dist/
 frontend/dist-demo/
 
 # Local handoff files, never pushed
-HANDOFF.md
-clerk-assist-handoff.zip
+/HANDOFF.md
+/clerk-assist-handoff.zip
 
-# Vercel
-.vercel/

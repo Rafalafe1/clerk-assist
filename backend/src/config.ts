@@ -16,7 +16,7 @@ const Env = z.object({
 export const config = Env.parse(process.env);
 
 /**
- * Hosted test site (Vercel sets VERCEL=1). Data lives in memory and resets on restart,
+ * Hosted test site (HOSTED=1, set in the Dockerfile; VERCEL=1 also counts). Data lives in memory and resets on restart,
  * OCR is off (no language data download), and checks finish before the upload responds.
  */
 export const HOSTED = process.env.VERCEL === "1" || process.env.HOSTED === "1";

@@ -1,0 +1,12 @@
+**/node_modules
+**/dist
+**/dist-demo
+.git
+.vercel
+.env
+*.sqlite*
+data/
+demo/
+HANDOFF.md
+clerk-assist-handoff.zip
+.claude/

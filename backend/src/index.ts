@@ -1,5 +1,5 @@
-// Vercel entry for the hosted test site (the "backend" service in vercel.json). Synthetic data only.
-// Each cold start gets a fresh in-memory database loaded with the demo filings; uploads last until the instance stops.
+// Hosted test site API (used by cloud-run.ts). Synthetic data only.
+// Each start gets a fresh in-memory database loaded with the demo filings; uploads last until the instance stops.
 // Startup runs inside a try so a missing file or native module returns a clear 503 instead of crashing the function.
 import path from "node:path";
 import express, { type Express } from "express";

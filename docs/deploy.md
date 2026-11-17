@@ -1,39 +1,47 @@
-# Hosted test site (Vercel)
+# Hosted test site (Google Cloud Run)
 
 A preliminary shared site so other teams can try Clerk Assist. Synthetic test filings only.
 
 ## How it works
-- One Vercel project, no Vercel Services (they routed every request to the backend). `vercel.json`:
-  - Build: `cd backend && npm run build:hosted` compiles the backend to plain JavaScript in `backend/dist`, then `cd ../frontend && npm run build` builds the static site to `frontend/dist`.
-  - The static site is served at `/`. The app uses hash links (`#queue`), so no fallback route is needed.
-  - `/api/*` is rewritten to the function `api/index.js`, which loads `backend/dist/index.js`. Express sees the original path, so routes keep their `/api` prefix.
-- Data files (`seed/rules_corpus.json`, `seed/filings.jsonl`, `checker.js`, the PDF worker, the Linux SQLite binary) are listed in `includeFiles` so they ship with the function.
-- Vercel sets `VERCEL=1`, which turns on hosted mode in `backend/src/config.ts`:
-  - The database is in memory. Each cold start loads the 12 seed filings plus one Spanish sample. Uploads last until the instance stops, then disappear.
-  - OCR is off. Scanned PDFs and images end with the error `ocr_unavailable`. Text, Word, and PDFs with a text layer work.
-  - Checks finish before an upload responds, because work after a response can be cut off.
+- One container (`Dockerfile`) serves the API and the built frontend on one port.
+  - Build stage: `npm ci --ignore-scripts`, compile the backend to JavaScript (`backend/dist`), build the frontend (`frontend/dist`), drop dev packages.
+  - Run stage: `node backend/dist/cloud-run.js`. API routes run first (`/api/*`). Other paths get the static frontend. The app uses hash links (`#queue`), so `/` is the only page.
+- `HOSTED=1` is set in the Dockerfile and turns on hosted mode in `backend/src/config.ts`:
+  - The database is in memory. Each start loads the 12 seed filings plus one Spanish sample. Uploads last until the instance stops, then disappear.
+  - OCR is off. Scanned PDFs and images end with the error `ocr_unavailable` right away. Text, Word, and PDFs with a text layer work.
+  - Checks finish before an upload responds.
 - The site shows a banner on every page: synthetic test filings only, data resets.
 - No external API calls. The AI pass and translation are not built.
+- `--ignore-scripts` is safe here: better-sqlite3 ships a prebuilt Linux x64 binary, and the image was tested with it.
 
 ## Limits
-- Several instances can run at once, so two people may not see each other's uploads. Fine for a preliminary test, not for real use.
+- Run with `--max-instances 1` so everyone sees the same in-memory queue. With more instances, people may not see each other's uploads.
+- Data resets whenever Cloud Run stops the instance (after idle time, or on each deploy).
 - No login. See the deviation below.
-- Logs go to Vercel. The logger keeps ids, counts, timings, and error codes only (CLAUDE.md rule 5).
+- Logs go to Cloud Logging. The logger keeps ids, counts, timings, and error codes only (CLAUDE.md rule 5).
 
 ## Deviation from PLAN.md
-PLAN.md asks for access control before any shared deployment. For this preliminary test the owner chose an open link (Nov 16, 2026). Mitigations: synthetic data only, warning banners, in-memory storage, no external calls. Add a login before any real filing or personal information is used.
+PLAN.md asks for access control before any shared deployment. For this preliminary test the owner chose an open link (Nov 16, 2026). Mitigations: synthetic data only, warning banners, in-memory storage, no external calls. Add a login before any real filing or personal information is used. On Cloud Run, the simplest options are removing `--allow-unauthenticated` (Google sign-in through IAM) or putting Identity-Aware Proxy in front.
 
-## Deploy steps (GitHub import)
-1. Go to vercel.com/new and import the GitHub repo `Rafalafe1/clerk-assist`.
-2. Leave the root directory empty (the repo root). Set Framework Preset to Other. `vercel.json` sets the build, output folder, function, and `/api` route.
-3. No environment variables are needed.
-4. Deploy. Production deploys come from `main`. Each push to `main` redeploys.
-5. Check `https://<your-domain>/api/health`. It should show `"hosted": true, "ocr": false`.
-
-Preview deployments (other branches) are behind Vercel login by default. The production URL is public.
-
-## Run hosted mode locally
+## Deploy
+One-time setup (needs a Google Cloud project with billing):
 ```
-HOSTED=1 npm run dev
+gcloud auth login
+gcloud config set project <PROJECT_ID>
+gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com
 ```
-`main.ts` does not load demo filings in this mode. To try the exact Vercel function, run `npm run build:hosted -w backend`, then import `api/index.js` in a short Node script, pass its default export to `http.createServer`, listen on 3002, and start the frontend with `API_PORT=3002`.
+Deploy from the repo root (Cloud Build builds the Dockerfile):
+```
+gcloud run deploy clerk-assist --source . --region us-central1 --allow-unauthenticated --max-instances 1 --memory 1Gi --cpu 1 --port 8080
+```
+Check `https://<service-url>/api/health`. It should show `"hosted": true, "ocr": false`.
+
+## Run the container locally
+```
+docker build --platform linux/amd64 -t clerk-assist:local .
+docker run --rm -p 8090:8080 clerk-assist:local
+```
+Then open http://localhost:8090. On Apple Silicon the `--platform` flag matches Cloud Run's x64 machines.
+
+## Earlier attempt: Vercel
+Vercel was tried first and dropped (Nov 16, 2026). Vercel Services sent every request to the backend, and later builds failed in Vercel's install step. Disconnect the Vercel project so pushes stop triggering failed builds.

@@ -71,22 +71,33 @@ describe("hosted mode", () => {
     expect(s.next_id).toBe("PO-01");
   });
 
-  // Vercel Services sent every request to the backend, so the site now uses one static build plus
-  // api/index.js. Guard the wiring: the function vercel.json names exists and loads the hosted entry.
-  it("vercel.json points /api at a function that loads the hosted entry", async () => {
+  // Cloud Run serves the API and the built frontend from one container (backend/src/web.ts).
+  it("serves the API first and the frontend for other paths", async () => {
     const fs = await import("node:fs");
     const path = await import("node:path");
-    const cfg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "vercel.json"), "utf8"));
-    expect(cfg.services).toBeUndefined();
-    expect(cfg.rewrites).toContainEqual({ source: "/api/(.*)", destination: "/api" });
-    expect(Object.keys(cfg.functions)).toEqual(["api/index.js"]);
-    // Vercel's npm rejected `-w backend` ("No workspaces found"), so the build changes folders instead.
-    expect(cfg.buildCommand).not.toMatch(/(^|\s)(-w|--workspace)\b/);
-    const fn = fs.readFileSync(path.join(REPO_ROOT, "api/index.js"), "utf8");
-    expect(fn).toMatch(/from "\.\.\/backend\/dist\/index\.js"/);
-    expect(fs.existsSync(path.join(REPO_ROOT, "backend/src/index.ts"))).toBe(true);
-    const { default: entry } = await import("../src/index.js");
-    expect(typeof entry).toBe("function");
+    const { createWebApp } = await import("../src/web.js");
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "web-"));
+    fs.writeFileSync(path.join(dir, "index.html"), "<!doctype html><title>Clerk Assist</title>");
+    const { default: hosted } = await import("../src/index.js");
+    const web = createWebApp(hosted, dir);
+    const home = await request(web).get("/");
+    expect(home.status).toBe(200);
+    expect(home.text).toContain("Clerk Assist");
+    expect(home.headers["cache-control"]).toBe("no-cache");
+    expect(home.headers["x-content-type-options"]).toBe("nosniff");
+    expect((await request(web).get("/api/summary")).body.next_id).toBe("PO-01");
+    expect((await request(web).get("/api/nope")).status).toBe(404);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  // The container runs the compiled entry and reads these files at startup. Keep the Dockerfile in step.
+  it("Dockerfile copies every file the hosted entry needs", async () => {
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const docker = fs.readFileSync(path.join(REPO_ROOT, "Dockerfile"), "utf8");
+    for (const need of ["backend/dist", "backend/src/checks/checker.js", "frontend/dist", "seed/rules_corpus.json", "seed/filings.jsonl", "HOSTED=1"]) expect(docker).toContain(need);
+    expect(docker).toMatch(/CMD \["node", "backend\/dist\/cloud-run\.js"\]/);
+    expect(fs.existsSync(path.join(REPO_ROOT, "backend/src/cloud-run.ts"))).toBe(true);
   });
 
   it("reports hosted flags on health", async () => {
