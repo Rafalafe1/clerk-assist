@@ -129,6 +129,8 @@ async function extractPdf(buf: Uint8Array): Promise<Extracted> {
         sizes.push(...pl.sizes);
         gaps.push(...pl.gaps);
       } else {
+        // Check before rendering: rendering a page to an image is heavy, and pointless when OCR is off.
+        if (!ocrEnabled) throw new ExtractError("ocr_unavailable");
         const png = await renderPage(pdf, page);
         const r = await ocrImage(png);
         lines.push(...fixOcrText(r.text).split("\n"));
