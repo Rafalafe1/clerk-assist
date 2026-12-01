@@ -5,6 +5,7 @@ import { Queue } from "./Queue";
 import { Upload } from "./Upload";
 import { api, IS_DEMO } from "./api";
 import { signedIn, useMe } from "./me";
+import { TextSizeControl } from "./TextSizeControl";
 
 type Route = { view: "home" } | { view: "queue" } | { view: "upload" } | { view: "filing"; id: string };
 
@@ -55,6 +56,7 @@ export function App() {
             Upload
           </a>
         </nav>
+        <TextSizeControl />
         <p className="tagline">Legal information for clerk review. The clerk makes every decision.</p>
         {signedIn(me) && (
           <p className="signed-in small">
