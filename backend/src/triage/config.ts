@@ -45,7 +45,8 @@ export const BANDS = [
 export type BandId = (typeof BANDS)[number]["id"];
 
 // TODO(open-questions #3): the client must confirm whether protection orders outrank error count.
-export const PIN_PROTECTION_ORDERS = process.env.TRIAGE_PIN_PO !== "off";
+// The browser demo also imports this file, and browsers have no `process`.
+export const PIN_PROTECTION_ORDERS = (typeof process === "undefined" ? undefined : process.env.TRIAGE_PIN_PO) !== "off";
 export const PIN_LABEL = "Protection order: review first.";
 
 /** Number of reasons the queue view shows. */
