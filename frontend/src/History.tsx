@@ -4,6 +4,7 @@ import { formatWhen, STATUS_LABEL } from "./labels";
 const ACTIONS: Record<string, string> = {
   received: "Received",
   status_change: "Changed status",
+  confirm_complete: "Confirmed complete",
   recheck: "Checked again",
   checked: "Checks finished",
   purged: "Text deleted under the retention policy",
@@ -16,7 +17,7 @@ export function History({ events }: { events: EventRow[] }) {
   return (
     <ol className="timeline">
       {list.map((e) => (
-        <li key={e.id} className={e.action === "status_change" ? "decision" : undefined}>
+        <li key={e.id} className={e.action === "status_change" || e.action === "confirm_complete" ? "decision" : undefined}>
           <div className="t-head">
             <strong>{!e.actor || e.actor === "system" ? "System" : e.actor}</strong>
             <span className="muted small">{formatWhen(e.at)}</span>

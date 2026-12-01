@@ -112,9 +112,24 @@ export interface EventRow {
   note: string | null;
 }
 
+export interface FeeStatus {
+  state: "paid" | "waived" | "not_required" | "not_paid" | "unknown";
+  label: string;
+  tr88_ground: boolean;
+  rule_ids: string[];
+}
+
 export interface FilingDetail {
   id: string;
-  meta: { title: string; source_name: string | null; filer_type: string | null; method: string | null; received_at: string; case_type_label?: string };
+  meta: {
+    title: string;
+    source_name: string | null;
+    filer_type: string | null;
+    method: string | null;
+    received_at: string;
+    case_type_label?: string;
+    envelope?: Record<string, unknown>;
+  };
   original_text: string | null;
   english_text: string | null;
   language: string | null;
@@ -126,6 +141,7 @@ export interface FilingDetail {
   segments: Segment[];
   findings: Finding[];
   tr88: { reject: boolean; reason: string } | null;
+  fee?: FeeStatus;
   profile: { title: string } | null;
   triage: Triage | null;
   status: Status;
@@ -182,6 +198,12 @@ const httpApi = {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ status, actor: actor || undefined, note: note || undefined }),
+    }),
+  confirmComplete: (id: string, actor: string, note: string) =>
+    call<{ status: Status; events: EventRow[] }>(`/api/filings/${encodeURIComponent(id)}/confirm-complete`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ actor: actor || undefined, note: note || undefined }),
     }),
   recheck: (id: string) => call<{ id: string }>(`/api/filings/${encodeURIComponent(id)}/recheck?ai=off`, { method: "POST" }),
 };

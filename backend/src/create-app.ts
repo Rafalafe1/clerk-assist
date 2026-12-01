@@ -3,6 +3,7 @@ import path from "node:path";
 import express, { type NextFunction, type Request, type Response } from "express";
 import multer from "multer";
 import { z } from "zod";
+import { feeStatus } from "./checks/fee.js";
 import { FLAG_FAMILY } from "./checks/index.js";
 import { AUTH_MODE, config, HOSTED, LIMITS, OCR_ENABLED, SYNC_JOBS } from "./config.js";
 import { googleIapVerifier } from "./auth/iap.js";
@@ -62,6 +63,14 @@ const PatchBody = z.object({
   // Only used on the anonymous public demo. Signed-in users are recorded by their sign-in email.
   actor: z.string().trim().min(1).max(80).optional(),
 });
+
+const ConfirmBody = z.object({
+  note: z.string().max(2000).optional(),
+  actor: z.string().trim().min(1).max(80).optional(),
+});
+
+/** Statuses a filing can be confirmed complete from: still waiting on the clerk. */
+const CONFIRMABLE = ["new", "in_review"];
 
 const QueueQuery = z.object({
   // "open" means still waiting on the clerk: new or in review.
@@ -277,6 +286,7 @@ export function createApp({
       segments: store.segments(f.id),
       findings: store.findings(f.id),
       tr88: f.tr88,
+      fee: feeStatus(f.envelope, f.method),
       profile: f.profile,
       triage: currentTriage(f),
       status: f.status,
@@ -322,6 +332,21 @@ export function createApp({
     store.setStatus(f.id, body.status, actor, note);
     log("status_change", { id: f.id, to: body.status });
     res.json({ id: f.id, status: body.status, events: store.events(f.id) });
+  });
+
+  // The clerk confirms that a filing with no problems found by checks is complete. Moves it to processed; never rejects.
+  app.post("/api/filings/:id/confirm-complete", (req, res) => {
+    const body = ConfirmBody.parse(req.body ?? {});
+    const f = store.getFiling(req.params.id);
+    if (!f) throw new HttpError(404, "not_found");
+    if (f.job_state !== "ready") throw new HttpError(409, "not_ready", "The checks have not finished.");
+    if (currentTriage(f)?.band !== "complete")
+      throw new HttpError(409, "problems_found", "The checks found items to review. Use Processed or Return for correction instead.");
+    if (!CONFIRMABLE.includes(f.status)) throw new HttpError(409, "already_decided", "This filing already has a decision.");
+    const actor = auth.mode === "off" ? (body.actor ?? "Demo user") : currentUser(res).email;
+    store.setStatus(f.id, "processed", actor, body.note?.trim() || null, "confirm_complete");
+    log("confirm_complete", { id: f.id });
+    res.json({ id: f.id, status: "processed", events: store.events(f.id) });
   });
 
   app.use("/api", (_req, _res, next) => next(new HttpError(404, "not_found")));

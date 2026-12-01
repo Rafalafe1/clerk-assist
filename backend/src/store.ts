@@ -348,12 +348,12 @@ export class Store {
       .run(id, new Date().toISOString(), actor, action, from, to, note);
   }
 
-  setStatus(id: string, to: Status, actor: string, note: string | null): void {
+  setStatus(id: string, to: Status, actor: string, note: string | null, action = "status_change"): void {
     const tx = this.db.transaction(() => {
       const cur = this.db.prepare("SELECT status FROM filings WHERE id = ?").get(id) as { status: string } | undefined;
       if (!cur) throw new Error("not_found");
       this.db.prepare("UPDATE filings SET status = ? WHERE id = ?").run(to, id);
-      this.addEvent(id, actor, "status_change", cur.status, to, note);
+      this.addEvent(id, actor, action, cur.status, to, note);
     });
     tx();
   }

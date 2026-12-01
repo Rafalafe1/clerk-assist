@@ -57,7 +57,7 @@ describe("triage constraints", () => {
     expect(rank("SC-03")).toBeLessThan(rank("SC-04"));
   });
 
-  it("puts CC-03 and SC-04 last, in Looks complete", () => {
+  it("puts CC-03 and SC-04 last, with no problems found by checks", () => {
     expect(queue.slice(-2).map((r) => r.id).sort()).toEqual(["CC-03", "SC-04"]);
     for (const id of ["CC-03", "SC-04"]) expect(queue[rank(id)]!.triage.band).toBe("complete");
   });
@@ -137,6 +137,31 @@ describe("TR 88 guardrail and audit log", () => {
 
   it("rejects an unknown status", async () => {
     expect((await request(app).patch("/api/filings/CC-01").send({ status: "deleted", actor: "x" })).status).toBe(400);
+  });
+
+  it("returns the fee status on the filing", async () => {
+    const sc1 = (await request(app).get("/api/filings/SC-01")).body;
+    expect(sc1.fee).toMatchObject({ state: "not_paid", tr88_ground: true, rule_ids: ["TR88"] });
+    const cc1 = (await request(app).get("/api/filings/CC-01")).body;
+    expect(cc1.fee.state).toBe("paid");
+  });
+
+  it("confirms complete only when checks found no problems", async () => {
+    const bad = await request(app).post("/api/filings/CC-01/confirm-complete").send({ actor: "Test clerk" });
+    expect(bad.status).toBe(409);
+    expect(bad.body.error).toBe("problems_found");
+    expect(store.getFiling("CC-01")!.status).toBe("new");
+
+    const ok = await request(app).post("/api/filings/SC-04/confirm-complete").send({ actor: "Test clerk" });
+    expect(ok.status).toBe(200);
+    expect(ok.body.status).toBe("processed");
+    const ev = store.events("SC-04").at(-1);
+    expect(ev).toMatchObject({ action: "confirm_complete", from_status: "new", to_status: "processed" });
+
+    const again = await request(app).post("/api/filings/SC-04/confirm-complete").send({ actor: "Test clerk" });
+    expect(again.status).toBe(409);
+    expect(again.body.error).toBe("already_decided");
+    expect((await request(app).post("/api/filings/NOPE/confirm-complete").send({})).status).toBe(404);
   });
 
   it("never stores filing text in the audit log", () => {

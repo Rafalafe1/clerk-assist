@@ -214,3 +214,9 @@ sup.num.flash { outline: 3px solid var(--accent); outline-offset: 2px; }
 .text-size button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .text-size .ts-1 { font-size: 0.867rem; } .text-size .ts-2 { font-size: 1.067rem; } .text-size .ts-3 { font-size: 1.267rem; }
 .finding p, .note, .alerts li { line-height: 1.6; }
+
+/* Filing fee line */
+.fee-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 0 0 10px; padding: 8px 12px; background: var(--paper); border: 1px solid var(--rule); border-left: 5px solid var(--good); border-radius: 4px; }
+.fee-line.fee-not_paid, .fee-line.fee-unknown { border-left-color: var(--band-review); }
+.fee-line.fee-ground { border-left-color: var(--stamp-bad); }
+.fee-line.fee-ground strong { color: var(--stamp-bad); }

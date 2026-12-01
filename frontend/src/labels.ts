@@ -72,7 +72,7 @@ export const STATUS_LABEL: Record<string, string> = {
 export const BAND_LABEL: Record<string, string> = {
   now: "Needs attention now",
   review: "Needs review",
-  complete: "Looks complete",
+  complete: "No problems found by checks",
 };
 
 const LANGS: Record<string, string> = {

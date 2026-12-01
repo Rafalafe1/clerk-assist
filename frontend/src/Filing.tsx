@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ApiError, api, type FilingDetail, type Finding, type Rule } from "./api";
+import { ApiError, api, type FeeStatus, type FilingDetail, type Finding, type Rule } from "./api";
 import { DecisionBar } from "./DecisionBar";
 import { DocText, spansFor } from "./DocText";
 import { History } from "./History";
@@ -101,6 +101,7 @@ function Ready({ f }: { f: FilingDetail }) {
 
   return (
     <>
+      {f.fee && <FeeLine fee={f.fee} rules={rules} />}
       <div className="tabs" role="tablist" aria-label="Filing sections">
         {tabs.map(([k, label]) => (
           <button key={k} type="button" role="tab" id={`tab-${k}`} aria-selected={tab === k} aria-controls={`panel-${k}`} onClick={() => setTab(k)}>
@@ -119,6 +120,17 @@ function Ready({ f }: { f: FilingDetail }) {
         {tab === "history" && <History events={f.events} />}
       </div>
     </>
+  );
+}
+
+/** Fee status from the filing envelope, shown on every tab. */
+function FeeLine({ fee, rules }: { fee: FeeStatus; rules: Record<string, Rule> }) {
+  const cite = fee.rule_ids.map((id) => rules[id]?.cite ?? id).join("; ");
+  return (
+    <p className={`fee-line fee-${fee.state}${fee.tr88_ground ? " fee-ground" : ""}`} role="note">
+      <span className="small muted">Filing fee</span> <strong>{fee.label}</strong>
+      <span className="small muted"> · {cite}</span>
+    </p>
   );
 }
 

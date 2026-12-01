@@ -40,7 +40,7 @@ export const LOW_OCR_CONFIDENCE = 80;
 export const BANDS = [
   { id: "now", label: "Needs attention now", min: 40 },
   { id: "review", label: "Needs review", min: 10 },
-  { id: "complete", label: "Looks complete", min: 0 },
+  { id: "complete", label: "No problems found by checks", min: 0 },
 ] as const;
 export type BandId = (typeof BANDS)[number]["id"];
 
