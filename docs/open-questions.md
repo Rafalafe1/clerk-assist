@@ -34,3 +34,24 @@ How long may uploaded text be kept?
 - Status: open
 - Affects: `RETENTION_DAYS` in `config.ts`
 - Current choice: 7 days (placeholder default from PLAN.md).
+
+## 6. Deadline window for incomplete filings
+How many days before a due date should an incomplete filing move up the queue, and by how much?
+
+- Status: open
+- Affects: `triage/config.ts` (deadline signal), `docs/clerk-feedback-plan.md` Phase D
+- Current choice: none yet. Placeholder value goes in config with a TODO.
+
+## 7. First official form for field-by-field compare
+Which official Indiana form should the field compare cover first (for example the OJA protection order petition under IC 34-26-5-3, or the small claims notice of claim)?
+
+- Status: open
+- Affects: `docs/clerk-feedback-plan.md` Phase E
+- Needs: official form URL, effective date, and a verification note before any field list is added.
+
+## 8. County-specific filing requirements
+Which counties does the client serve, and what local rules apply to filings there?
+
+- Status: open
+- Affects: county checklist layer, `docs/clerk-feedback-plan.md` Phase C
+- Current choice: statewide checklist only. County layer stays empty until a local rule with an official source is added to the corpus.
