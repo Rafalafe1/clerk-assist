@@ -220,3 +220,19 @@ sup.num.flash { outline: 3px solid var(--accent); outline-offset: 2px; }
 .fee-line.fee-not_paid, .fee-line.fee-unknown { border-left-color: var(--band-review); }
 .fee-line.fee-ground { border-left-color: var(--stamp-bad); }
 .fee-line.fee-ground strong { color: var(--stamp-bad); }
+
+/* Checklist */
+.checklist { background: var(--paper); border: 1px solid var(--rule); border-radius: 4px; margin: 0 0 10px; }
+.checklist > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 9px 12px; font-weight: 700; }
+.cl-note { margin: 0 12px 4px; }
+.cl-group { font-size: 0.933rem; margin: 10px 12px 4px; color: var(--muted); }
+.cl-list { list-style: none; margin: 0; padding: 0 12px 10px; }
+.cl-item { display: grid; grid-template-columns: 11em minmax(0, 1fr) auto; gap: 4px 12px; align-items: baseline; padding: 6px 0; border-top: 1px solid var(--rule); }
+.cl-state { font-weight: 700; white-space: nowrap; }
+.cl-missing .cl-state, .count.cl-missing { color: var(--stamp-bad); }
+.cl-could_not_verify .cl-state, .count.cl-could_not_verify { color: var(--band-review); }
+.cl-ok .cl-state, .count.cl-ok { color: var(--good); }
+.cl-rules { display: block; }
+.cl-notes { display: flex; flex-wrap: wrap; gap: 2px 6px; }
+.finding.flash { outline: 3px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 700px) { .cl-item { grid-template-columns: 1fr; } }

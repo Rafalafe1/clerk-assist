@@ -1,6 +1,8 @@
 // Read-only API for the hosted demo. Serves a snapshot of real backend responses (synthetic data).
 // Status changes follow the same guardrails as the backend and are kept only in this browser.
+import { buildChecklist } from "../../../backend/src/checks/checklist/index";
 import { feeStatus } from "../../../backend/src/checks/fee";
+import type { Finding, Profile } from "../../../backend/src/checks/types";
 import { queueView, summarize } from "../../../backend/src/triage/queue-view";
 import { ApiError, type EventRow, type FilingDetail, type Health, type Me, type QueuePage, type QueueQuery, type QueueRow, type Rule, type Status, type Summary } from "../api";
 import snapshot from "./snapshot.json";
@@ -61,7 +63,18 @@ export const demoApi = {
     const f = data.filings[id];
     if (!f) return Promise.reject(new ApiError(404, "not_found"));
     const fee = f.fee ?? feeStatus(f.meta.envelope ?? {}, f.meta.method);
-    return delay({ ...f, fee, status: statusOf(id), events: [...f.events, ...(local[id]?.events ?? [])] });
+    const checklist =
+      f.checklist ??
+      (f.profile && !f.purged
+        ? buildChecklist({
+            profile: f.profile as unknown as Profile,
+            format: f.format ?? null,
+            text_layer: f.text_layer,
+            ocr_confidence: f.ocr_confidence,
+            findings: f.findings as unknown as Finding[],
+          })
+        : null);
+    return delay({ ...f, fee, checklist, status: statusOf(id), events: [...f.events, ...(local[id]?.events ?? [])] });
   },
   rules: () => delay(data.rules),
   upload: (_form: FormData) => {

@@ -3,6 +3,7 @@ import path from "node:path";
 import express, { type NextFunction, type Request, type Response } from "express";
 import multer from "multer";
 import { z } from "zod";
+import { buildChecklist } from "./checks/checklist/index.js";
 import { feeStatus } from "./checks/fee.js";
 import { FLAG_FAMILY } from "./checks/index.js";
 import { AUTH_MODE, config, HOSTED, LIMITS, OCR_ENABLED, SYNC_JOBS } from "./config.js";
@@ -263,6 +264,12 @@ export function createApp({
   app.get("/api/filings/:id", (req, res) => {
     const f = store.getFiling(req.params.id);
     if (!f) throw new HttpError(404, "not_found");
+    const findings = store.findings(f.id);
+    // After a purge the finding notes are gone, so the checklist could read a missing item as ok. Leave it out.
+    const checklist =
+      f.job_state === "ready" && f.profile && !f.purged_at
+        ? buildChecklist({ profile: f.profile, format: f.format, text_layer: f.text_layer, ocr_confidence: f.ocr_confidence, findings })
+        : null;
     res.json({
       id: f.id,
       meta: {
@@ -284,7 +291,8 @@ export function createApp({
       ocr_confidence: f.ocr_confidence,
       format: f.format,
       segments: store.segments(f.id),
-      findings: store.findings(f.id),
+      findings,
+      checklist,
       tr88: f.tr88,
       fee: feeStatus(f.envelope, f.method),
       profile: f.profile,

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiError, api, type FeeStatus, type FilingDetail, type Finding, type Rule } from "./api";
+import { Checklist } from "./Checklist";
 import { DecisionBar } from "./DecisionBar";
 import { DocText, spansFor } from "./DocText";
 import { History } from "./History";
@@ -112,6 +113,7 @@ function Ready({ f }: { f: FilingDetail }) {
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="tabpanel">
         {tab === "notes" && (
           <>
+            {f.checklist && <Checklist items={f.checklist} rules={rules} noteNumber={(id) => numbered.find((x) => x.id === id)?.n} />}
             <Verdict f={f} />
             <Findings findings={numbered} rules={rules} text={f.english_text ?? ""} onShow={f.purged ? undefined : showInText} />
           </>
@@ -254,7 +256,7 @@ function FindingCard({ f, rules, text, onShow }: { f: Numbered; rules: Record<st
   const rs = f.rule_ids.map((id) => rules[id]).filter((r): r is Rule => !!r);
   const located = f.start != null && f.end != null && f.end > f.start;
   return (
-    <li className="finding">
+    <li className="finding" id={`note-${f.n}`}>
       <div className="fhead">
         <span className={`badge ${MARK[f.behavior] ?? ""}`}>{f.n}</span>
         <span className="fcat">{catLabel(f.category)}</span>

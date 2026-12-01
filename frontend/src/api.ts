@@ -119,6 +119,18 @@ export interface FeeStatus {
   rule_ids: string[];
 }
 
+export type CheckState = "ok" | "missing" | "could_not_verify";
+
+export interface ChecklistItem {
+  id: string;
+  group: string;
+  label: string;
+  rule_ids: string[];
+  state: CheckState;
+  finding_ids: number[];
+  reason: string | null;
+}
+
 export interface FilingDetail {
   id: string;
   meta: {
@@ -140,9 +152,12 @@ export interface FilingDetail {
   ocr_confidence: number | null;
   segments: Segment[];
   findings: Finding[];
+  /** Null while checking, or after the text is purged. */
+  checklist?: ChecklistItem[] | null;
+  format?: Record<string, unknown> | null;
   tr88: { reject: boolean; reason: string } | null;
   fee?: FeeStatus;
-  profile: { title: string } | null;
+  profile: ({ title: string } & Record<string, unknown>) | null;
   triage: Triage | null;
   status: Status;
   job_state: JobState;

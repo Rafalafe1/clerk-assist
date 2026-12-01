@@ -146,6 +146,14 @@ describe("TR 88 guardrail and audit log", () => {
     expect(cc1.fee.state).toBe("paid");
   });
 
+  it("returns a checklist that points at stored findings", async () => {
+    const po = (await request(app).get("/api/filings/PO-01")).body;
+    const ids = new Set((po.findings as { id: number }[]).map((x) => x.id));
+    const form = (po.checklist as { id: string; state: string; finding_ids: number[] }[]).find((i) => i.id === "po_official_form")!;
+    expect(form.state).toBe("missing");
+    expect(form.finding_ids.every((id) => ids.has(id))).toBe(true);
+  });
+
   it("confirms complete only when checks found no problems", async () => {
     const bad = await request(app).post("/api/filings/CC-01/confirm-complete").send({ actor: "Test clerk" });
     expect(bad.status).toBe(409);
