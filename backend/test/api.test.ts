@@ -89,7 +89,8 @@ describe("TR 88 guardrail and audit log", () => {
     const res = await request(app).patch("/api/filings/SC-01").send({ status: "rejected", actor: "Test clerk", note: "Fee unpaid" });
     expect(res.status).toBe(200);
     const ev = res.body.events.at(-1);
-    expect(ev).toMatchObject({ actor: "Test clerk", action: "status_change", from_status: "new", to_status: "rejected" });
+    // The signed-in user is recorded, never the typed name (dev mode user here).
+    expect(ev).toMatchObject({ actor: "clerk@example.test", action: "status_change", from_status: "new", to_status: "rejected" });
   });
 
   it("requires a finding or a note to return for correction", async () => {
@@ -134,9 +135,8 @@ describe("TR 88 guardrail and audit log", () => {
     expect(s.counts.now + s.counts.review + s.counts.complete).toBe(s.open - s.checking - s.errors);
   });
 
-  it("rejects an unknown status and a missing actor", async () => {
+  it("rejects an unknown status", async () => {
     expect((await request(app).patch("/api/filings/CC-01").send({ status: "deleted", actor: "x" })).status).toBe(400);
-    expect((await request(app).patch("/api/filings/CC-01").send({ status: "processed" })).status).toBe(400);
   });
 
   it("never stores filing text in the audit log", () => {

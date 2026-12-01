@@ -19,10 +19,19 @@
         "concurrently",
         "-n",
         "api,web",
-        "HOSTED=1 PORT=3011 npm exec -w backend -- tsx src/cloud-run.ts",
+        "HOSTED=1 AUTH_MODE=dev PORT=3011 npm exec -w backend -- tsx src/cloud-run.ts",
         "API_PORT=3011 npm run dev -w frontend -- --port 5183 --strictPort"
       ],
       "port": 5183
+    },
+    {
+      "name": "clerk-assist-prodlike",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "npm run build -w frontend && HOSTED=1 AUTH_MODE=dev PORT=3021 npm exec -w backend -- tsx src/cloud-run.ts"
+      ],
+      "port": 3021
     }
   ]
 }

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ApiError, api, type FilingDetail, type Status } from "./api";
 import { BAND_LABEL, STATUS_LABEL } from "./labels";
+import { signedIn, useMe } from "./me";
 import { ACTOR_KEY } from "./storage";
 
 function readActor(): string {
@@ -30,6 +31,8 @@ const LABEL: Partial<Record<Status, string>> = {
 export function DecisionBar({ f, onChange }: { f: FilingDetail; onChange: () => Promise<void> }) {
   const [pending, setPending] = useState<Status | null>(null);
   const [actor, setActor] = useState(readActor);
+  const me = useMe();
+  const named = signedIn(me);
   const [note, setNote] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -39,15 +42,15 @@ export function DecisionBar({ f, onChange }: { f: FilingDetail; onChange: () => 
 
   async function confirm() {
     if (!pending) return;
-    if (!actor.trim()) {
+    if (!named && !actor.trim()) {
       setMsg("Enter your name first. It goes in the audit log.");
       return;
     }
     setBusy(true);
     setMsg(null);
     try {
-      saveActor(actor.trim());
-      await api.setStatus(f.id, pending, actor.trim(), note.trim());
+      if (!named) saveActor(actor.trim());
+      await api.setStatus(f.id, pending, named ? "" : actor.trim(), note.trim());
       setNote("");
       setPending(null);
       await onChange();
@@ -99,10 +102,16 @@ export function DecisionBar({ f, onChange }: { f: FilingDetail; onChange: () => 
             void confirm();
           }}
         >
-          <label>
-            Your name
-            <input value={actor} onChange={(e) => setActor(e.target.value)} autoComplete="name" maxLength={80} required />
-          </label>
+          {named ? (
+            <p className="small muted">
+              Recorded in the audit log as <strong>{me.email}</strong>.
+            </p>
+          ) : (
+            <label>
+              Your name
+              <input value={actor} onChange={(e) => setActor(e.target.value)} autoComplete="name" maxLength={80} required />
+            </label>
+          )}
           <label className="grow">
             Note {pending === "returned_for_correction" ? "(say what is missing)" : "(optional)"}
             <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={2000} autoFocus />

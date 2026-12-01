@@ -61,6 +61,13 @@ export interface Summary {
   next_id: string | null;
 }
 
+export interface Me {
+  email: string;
+  role: "admin" | "clerk";
+  /** "off" is the anonymous public demo: no sign-in, the clerk types a name. */
+  auth_mode: "iap" | "dev" | "off";
+}
+
 export interface Health {
   ok: boolean;
   hosted?: boolean;
@@ -161,6 +168,7 @@ const httpApi = {
   },
   summary: () => call<Summary>("/api/summary"),
   health: () => call<Health>("/api/health"),
+  me: () => call<Me>("/api/me"),
   filing: (id: string) => call<FilingDetail>(`/api/filings/${encodeURIComponent(id)}`),
   rules: () => call<Rule[]>("/api/rules"),
   upload: (form: FormData) => call<{ id: string; job_state: JobState }>("/api/filings", { method: "POST", body: form }),
@@ -173,7 +181,7 @@ const httpApi = {
     call<{ status: Status; events: EventRow[] }>(`/api/filings/${encodeURIComponent(id)}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status, actor, note: note || undefined }),
+      body: JSON.stringify({ status, actor: actor || undefined, note: note || undefined }),
     }),
   recheck: (id: string) => call<{ id: string }>(`/api/filings/${encodeURIComponent(id)}/recheck?ai=off`, { method: "POST" }),
 };

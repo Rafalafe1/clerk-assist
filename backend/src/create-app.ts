@@ -4,7 +4,11 @@ import express, { type NextFunction, type Request, type Response } from "express
 import multer from "multer";
 import { z } from "zod";
 import { FLAG_FAMILY } from "./checks/index.js";
-import { config, HOSTED, LIMITS, OCR_ENABLED, SYNC_JOBS } from "./config.js";
+import { AUTH_MODE, config, HOSTED, LIMITS, OCR_ENABLED, SYNC_JOBS } from "./config.js";
+import { googleIapVerifier } from "./auth/iap.js";
+import { authenticate, currentUser, type AuthOptions } from "./auth/middleware.js";
+import { parseAdmins } from "./auth/user.js";
+import { rateLimiters, securityHeaders, type RateLimits } from "./security.js";
 import type { Jobs } from "./jobs.js";
 import { addBatch, newId } from "./batch.js";
 import { log } from "./log.js";
@@ -22,6 +26,18 @@ export interface AppDeps {
   now?: () => Date;
   /** Finish checks before responding to an upload. On for the hosted site, where work after the response may be cut off. */
   syncJobs?: boolean;
+  /** Sign-in settings. Defaults come from config (AUTH_MODE, IAP_AUDIENCE, ADMIN_EMAILS). */
+  auth?: AuthOptions;
+  limits?: RateLimits;
+}
+
+export function defaultAuth(): AuthOptions {
+  return {
+    mode: AUTH_MODE,
+    admins: parseAdmins(config.ADMIN_EMAILS),
+    devEmail: config.DEV_USER_EMAIL,
+    verifyIap: config.IAP_AUDIENCE ? googleIapVerifier(config.IAP_AUDIENCE) : undefined,
+  };
 }
 
 // Same vocabulary as the seed filings, which checker.js reads.
@@ -43,7 +59,8 @@ const UploadFields = z.object({
 const PatchBody = z.object({
   status: z.enum(STATUSES),
   note: z.string().max(2000).optional(),
-  actor: z.string().trim().min(1).max(80),
+  // Only used on the anonymous public demo. Signed-in users are recorded by their sign-in email.
+  actor: z.string().trim().min(1).max(80).optional(),
 });
 
 const QueueQuery = z.object({
@@ -84,7 +101,14 @@ class HttpError extends Error {
   }
 }
 
-export function createApp({ store, jobs, now = () => new Date(), syncJobs = SYNC_JOBS }: AppDeps) {
+export function createApp({
+  store,
+  jobs,
+  now = () => new Date(),
+  syncJobs = SYNC_JOBS,
+  auth = defaultAuth(),
+  limits = { perMinute: config.RATE_LIMIT_PER_MIN, writesPerMinute: config.RATE_LIMIT_WRITES_PER_MIN },
+}: AppDeps) {
   const app = express();
   const upload = multer({
     storage: multer.memoryStorage(),
@@ -97,17 +121,28 @@ export function createApp({ store, jobs, now = () => new Date(), syncJobs = SYNC
   });
 
   app.disable("x-powered-by");
+  // Cloud Run sits behind one Google front end hop.
+  if (HOSTED) app.set("trust proxy", 1);
+  app.use(securityHeaders());
   app.use((req, res, next) => {
     if (req.headers.origin === config.CORS_ORIGIN) {
       res.setHeader("Access-Control-Allow-Origin", config.CORS_ORIGIN);
       res.setHeader("Vary", "Origin");
       res.setHeader("Access-Control-Allow-Methods", "GET,POST,PATCH,OPTIONS");
-      res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+      res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-Dev-User");
     }
     if (req.method === "OPTIONS") return void res.sendStatus(204);
     next();
   });
   app.use(express.json({ limit: "1mb" }));
+
+  // Health stays open so Cloud Run can probe the container. Everything else under /api needs a user.
+  app.get("/api/health", (_req, res) => {
+    res.json({ ok: true, ai: false, translation: false, hosted: HOSTED, ocr: OCR_ENABLED, max_upload_bytes: LIMITS.maxFileBytes });
+  });
+  const limit = rateLimiters(limits);
+  app.use("/api", authenticate(auth), limit.general);
+  app.use("/api", (req, res, next) => (req.method === "GET" ? next() : limit.writes(req, res, next)));
 
   const cites = ruleCites();
 
@@ -133,8 +168,9 @@ export function createApp({ store, jobs, now = () => new Date(), syncJobs = SYNC
     return t || f.profile?.title || f.source_name || f.id;
   }
 
-  app.get("/api/health", (_req, res) => {
-    res.json({ ok: true, ai: false, translation: false, hosted: HOSTED, ocr: OCR_ENABLED, max_upload_bytes: LIMITS.maxFileBytes });
+  app.get("/api/me", (_req, res) => {
+    const u = currentUser(res);
+    res.json({ email: u.email, role: u.role, auth_mode: auth.mode });
   });
 
   app.get("/api/rules", (_req, res) => {
@@ -258,7 +294,7 @@ export function createApp({ store, jobs, now = () => new Date(), syncJobs = SYNC
     if (!f) throw new HttpError(404, "not_found");
     if (f.original_text == null) throw new HttpError(409, "text_purged", "The text was deleted under the retention policy.");
     store.setJobState(f.id, "queued");
-    store.addEvent(f.id, "system", "recheck", null, null, null);
+    store.addEvent(f.id, auth.mode === "off" ? "system" : currentUser(res).email, "recheck", null, null, null);
     jobs.enqueue(f.id, {
       source: { kind: "text", text: f.original_text, format: f.format as never, text_layer: f.text_layer !== false },
       filer_type: f.filer_type ?? "self_represented",
@@ -282,7 +318,8 @@ export function createApp({ store, jobs, now = () => new Date(), syncJobs = SYNC
       if (!hasFlag && !note)
         throw new HttpError(409, "return_needs_reason", "Add a note, or there must be at least one missing-information finding (TR 88(A)(3)).");
     }
-    store.setStatus(f.id, body.status, body.actor, note);
+    const actor = auth.mode === "off" ? (body.actor ?? "Demo user") : currentUser(res).email;
+    store.setStatus(f.id, body.status, actor, note);
     log("status_change", { id: f.id, to: body.status });
     res.json({ id: f.id, status: body.status, events: store.events(f.id) });
   });

@@ -4,6 +4,7 @@ import { Home } from "./Home";
 import { Queue } from "./Queue";
 import { Upload } from "./Upload";
 import { api, IS_DEMO } from "./api";
+import { signedIn, useMe } from "./me";
 
 type Route = { view: "home" } | { view: "queue" } | { view: "upload" } | { view: "filing"; id: string };
 
@@ -20,6 +21,7 @@ export function App() {
   const [route, setRoute] = useState<Route>(() => parseHash(window.location.hash));
   const [hosted, setHosted] = useState(false);
   const [maxUploadBytes, setMaxUploadBytes] = useState(4 * 1024 * 1024);
+  const me = useMe();
   useEffect(() => {
     if (IS_DEMO) return;
     api
@@ -54,6 +56,12 @@ export function App() {
           </a>
         </nav>
         <p className="tagline">Legal information for clerk review. The clerk makes every decision.</p>
+        {signedIn(me) && (
+          <p className="signed-in small">
+            Signed in as <strong>{me.email}</strong>
+            {me.role === "admin" ? " (administrator)" : ""}
+          </p>
+        )}
       </header>
       {IS_DEMO && (
         <p className="demo-banner" role="note">

@@ -1,7 +1,7 @@
 // Read-only API for the hosted demo. Serves a snapshot of real backend responses (synthetic data).
 // Status changes follow the same guardrails as the backend and are kept only in this browser.
 import { queueView, summarize } from "../../../backend/src/triage/queue-view";
-import { ApiError, type EventRow, type FilingDetail, type Health, type QueuePage, type QueueQuery, type QueueRow, type Rule, type Status, type Summary } from "../api";
+import { ApiError, type EventRow, type FilingDetail, type Health, type Me, type QueuePage, type QueueQuery, type QueueRow, type Rule, type Status, type Summary } from "../api";
 import snapshot from "./snapshot.json";
 
 const data = snapshot as unknown as { queue: QueueRow[]; filings: Record<string, FilingDetail>; rules: Rule[] };
@@ -37,6 +37,7 @@ export const demoApi = {
   queue: (q: QueueQuery = {}) => delay(queueView(rows(), q) as QueuePage),
   summary: () => delay(summarize(rows()) as Summary),
   health: () => delay<Health>({ ok: true, hosted: false, ocr: false }),
+  me: () => delay<Me>({ email: "demo", role: "clerk", auth_mode: "off" }),
   filing: (id: string) => {
     const f = data.filings[id];
     if (!f) return Promise.reject(new ApiError(404, "not_found"));
