@@ -65,6 +65,7 @@ export interface Health {
   ok: boolean;
   hosted?: boolean;
   ocr?: boolean;
+  max_upload_bytes?: number;
 }
 
 export interface Finding {

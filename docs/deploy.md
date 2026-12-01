@@ -43,5 +43,12 @@ docker run --rm -p 8090:8080 clerk-assist:local
 ```
 Then open http://localhost:8090. On Apple Silicon the `--platform` flag matches Cloud Run's x64 machines.
 
-## Earlier attempt: Vercel
-Vercel was tried first and dropped (Nov 16, 2026). Vercel Services sent every request to the backend, and later builds failed in Vercel's install step. Disconnect the Vercel project so pushes stop triggering failed builds.
+## Public demo: Vercel
+Vercel hosts a public demo with synthetic data only. It is not the production site.
+- `vercel.json` builds the hosted backend and the frontend. `api/index.js` is the one API function; `/api/*` rewrites to it.
+- `VERCEL=1` turns on `PUBLIC_DEMO` in `backend/src/config.ts`. On the demo, AI calls and settings writes are always off, so no API key can be set or used there.
+- Uploads are capped at 4 MB to stay under Vercel's 4.5 MB request limit.
+- Each function instance keeps its own temporary queue, so data may differ between requests or users.
+
+## Production target
+Production runs on Cloud Run behind Google Identity-Aware Proxy (IAP), with a login for every user. That work is in progress; see the production plan phases P1 to P6. Until it lands, the Cloud Run site above stays a synthetic-only test.

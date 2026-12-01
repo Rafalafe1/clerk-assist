@@ -19,11 +19,15 @@ function parseHash(h: string): Route {
 export function App() {
   const [route, setRoute] = useState<Route>(() => parseHash(window.location.hash));
   const [hosted, setHosted] = useState(false);
+  const [maxUploadBytes, setMaxUploadBytes] = useState(4 * 1024 * 1024);
   useEffect(() => {
     if (IS_DEMO) return;
     api
       .health()
-      .then((h) => setHosted(!!h.hosted))
+      .then((h) => {
+        setHosted(!!h.hosted);
+        if (h.max_upload_bytes) setMaxUploadBytes(h.max_upload_bytes);
+      })
       .catch(() => {});
   }, []);
   useEffect(() => {
@@ -58,13 +62,13 @@ export function App() {
       )}
       {hosted && (
         <p className="hosted-banner" role="note">
-          Shared test site. Use synthetic test filings only. Do not upload real filings or personal information. Data resets when the site restarts.
+          Shared test site. Use synthetic test filings only. Do not upload real filings or personal information. Data is temporary and may differ between requests or users.
         </p>
       )}
       <main>
         {route.view === "home" && <Home />}
         {route.view === "queue" && <Queue />}
-        {route.view === "upload" && <Upload hosted={hosted} />}
+        {route.view === "upload" && <Upload hosted={hosted} maxUploadBytes={maxUploadBytes} />}
         {route.view === "filing" && <Filing id={route.id} />}
       </main>
     </>

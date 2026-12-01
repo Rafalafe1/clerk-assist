@@ -134,7 +134,7 @@ export function createApp({ store, jobs, now = () => new Date(), syncJobs = SYNC
   }
 
   app.get("/api/health", (_req, res) => {
-    res.json({ ok: true, ai: false, translation: false, hosted: HOSTED, ocr: OCR_ENABLED });
+    res.json({ ok: true, ai: false, translation: false, hosted: HOSTED, ocr: OCR_ENABLED, max_upload_bytes: LIMITS.maxFileBytes });
   });
 
   app.get("/api/rules", (_req, res) => {
@@ -296,7 +296,7 @@ export function createApp({ store, jobs, now = () => new Date(), syncJobs = SYNC
       return void res.status(400).json({ error: "invalid_input", detail: err.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ") });
     if (err instanceof multer.MulterError) {
       const status = err.code === "LIMIT_FILE_SIZE" ? 413 : 400;
-      return void res.status(status).json({ error: err.code.toLowerCase(), detail: status === 413 ? "Files must be 10 MB or smaller." : undefined });
+      return void res.status(status).json({ error: err.code.toLowerCase(), detail: status === 413 ? `Files must be ${LIMITS.maxFileBytes / 1024 / 1024} MB or smaller.` : undefined });
     }
     log("http_error", { code: "internal" });
     res.status(500).json({ error: "internal" });

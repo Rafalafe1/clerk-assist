@@ -23,8 +23,15 @@ export const HOSTED = process.env.VERCEL === "1" || process.env.HOSTED === "1";
 export const OCR_ENABLED = !HOSTED;
 export const SYNC_JOBS = HOSTED;
 
+/**
+ * Public Vercel demo (VERCEL=1). Synthetic data only. AI calls and settings writes are always off here,
+ * whatever is stored, so no API key can be set or used on the public demo.
+ */
+export const PUBLIC_DEMO = process.env.VERCEL === "1";
+
 export const LIMITS = {
-  maxFileBytes: 10 * 1024 * 1024,
+  // Leave room for multipart form fields under Vercel's 4.5 MB request limit.
+  maxFileBytes: (process.env.VERCEL === "1" ? 4 : 10) * 1024 * 1024,
   maxTextChars: 200_000,
   allowedExtensions: [".pdf", ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".docx", ".txt", ".jsonl"],
 } as const;

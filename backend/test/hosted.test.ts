@@ -20,6 +20,12 @@ afterAll(() => {
 });
 
 describe("hosted mode", () => {
+  it("reports the same upload limit enforced by the API", async () => {
+    const { LIMITS } = await import("../src/config.js");
+    const health = await request(app).get("/api/health").expect(200);
+    expect(health.body.max_upload_bytes).toBe(LIMITS.maxFileBytes);
+    await request(app).post("/api/filings").attach("file", Buffer.alloc(LIMITS.maxFileBytes + 1), "large.txt").expect(413);
+  });
   it("finishes the checks before the upload responds", async () => {
     const res = await request(app)
       .post("/api/filings")
