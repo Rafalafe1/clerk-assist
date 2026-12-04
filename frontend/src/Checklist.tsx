@@ -1,11 +1,11 @@
 import type { ChecklistItem, CheckState, Rule } from "./api";
 
-const STATE: Record<CheckState, { mark: string; label: string }> = {
+export const STATE: Record<CheckState, { mark: string; label: string }> = {
   missing: { mark: "✗", label: "Missing" },
   could_not_verify: { mark: "?", label: "Could not verify" },
   ok: { mark: "✓", label: "No problem found" },
 };
-const ORDER: CheckState[] = ["missing", "could_not_verify", "ok"];
+export const ORDER: CheckState[] = ["missing", "could_not_verify", "ok"];
 
 /** Opens the note's group and scrolls to it. */
 function jumpToNote(n: number) {

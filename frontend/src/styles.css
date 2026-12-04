@@ -257,3 +257,52 @@ sup.num.flash { outline: 3px solid var(--accent); outline-offset: 2px; }
 .original figcaption { margin-bottom: 6px; }
 .original-frame { width: 100%; height: 75vh; border: 0; }
 .original-img { max-width: 100%; height: auto; display: block; }
+
+/* Print button next to the tabs. */
+.tab-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.tab-row .tabs { flex: 1 1 auto; }
+.print-button { margin-bottom: 4px; }
+
+/* The printed copy. Hidden on screen. */
+.print-view { display: none; }
+
+@media print {
+  @page { margin: 14mm 14mm 16mm; }
+  html, body { background: #fff !important; color: #000 !important; font-size: 11pt; }
+  #root { display: none !important; }
+  .print-view { display: block; font: 11pt/1.45 var(--ui); color: #000; }
+  .print-view * { color: #000 !important; }
+  .print-frame { width: 100%; border-collapse: collapse; }
+  .print-frame > thead > tr > td, .print-frame > tbody > tr > td { padding: 0; border: 0; }
+  .print-running { display: flex; justify-content: space-between; gap: 12px; font-size: 8.5pt; border-bottom: 0.5pt solid #000; padding-bottom: 3pt; margin-bottom: 6pt; }
+  .print-mt { border: 1.5pt solid #000; padding: 4pt 6pt; font-weight: 700; font-size: 9.5pt; margin: 0 0 8pt; }
+  .print-view h1 { font-size: 15pt; margin: 2pt 0 4pt; }
+  .print-view h2 { font-size: 12.5pt; margin: 14pt 0 4pt; border-bottom: 0.75pt solid #000; padding-bottom: 2pt; break-after: avoid; }
+  .print-view h3 { font-size: 11pt; margin: 8pt 0 2pt; break-after: avoid; }
+  .print-meta, .print-small { font-size: 9pt; }
+  .print-disclaimer { font-size: 9pt; font-style: italic; margin: 2pt 0 8pt; }
+  .print-facts { display: grid; grid-template-columns: max-content 1fr; gap: 2pt 10pt; margin: 0 0 6pt; }
+  .print-facts dt { font-weight: 700; }
+  .print-facts dd { margin: 0; }
+  .print-reasons { margin: 0 0 4pt; padding-left: 16pt; font-size: 9.5pt; }
+  .print-checklist { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
+  .print-checklist th, .print-checklist td { border: 0.5pt solid #000; padding: 2pt 4pt; text-align: left; vertical-align: top; }
+  .print-checklist tr { break-inside: avoid; }
+  .print-checklist thead { display: table-header-group; }
+  .print-cl-missing td:first-child { font-weight: 700; }
+  .print-notes { margin: 0; padding-left: 0; list-style: none; }
+  .print-notes li { break-inside: avoid; margin: 0 0 6pt; }
+  .print-notes p { margin: 1pt 0; }
+  .print-notes blockquote { margin: 2pt 0 2pt 10pt; padding-left: 6pt; border-left: 1.5pt solid #000; font-family: var(--doc); }
+  .print-legend { list-style: none; padding: 0; margin: 0 0 6pt; font-size: 9pt; display: flex; flex-wrap: wrap; gap: 2pt 14pt; }
+  .print-view .sheet { max-height: none; overflow: visible; border: 0.5pt solid #000; padding: 8pt 10pt; font: 10.5pt/1.7 var(--doc); background: #fff; }
+  /* Highlights: light gray shading plus an underline style per kind, so they read in black and white. */
+  .print-view mark { -webkit-print-color-adjust: exact; print-color-adjust: exact; background: #e4e4e4 !important; text-decoration-line: underline; text-decoration-thickness: 1.5pt; text-underline-offset: 2pt; text-decoration-color: #000; }
+  .print-view mark.m-missing { text-decoration-style: solid; background: #d0d0d0 !important; }
+  .print-view mark.m-cite { text-decoration-style: dashed; }
+  .print-view mark.m-ask { text-decoration-style: dotted; }
+  .print-view mark.m-advice { text-decoration-style: double; }
+  .print-view mark.m-wordy { text-decoration-style: wavy; text-decoration-thickness: 1pt; background: #f0f0f0 !important; }
+  .print-view mark.m-info, .print-view mark.m-ok, .print-view mark.m-judge { text-decoration-style: solid; text-decoration-thickness: 0.5pt; background: #f2f2f2 !important; }
+  .print-view sup.num { font: 700 7.5pt var(--ui); border: 0.5pt solid #000; border-radius: 3pt; padding: 0 2pt; background: #fff !important; }
+}

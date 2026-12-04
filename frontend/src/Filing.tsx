@@ -5,6 +5,7 @@ import { DecisionBar } from "./DecisionBar";
 import { DueDate } from "./DueDate";
 import { DocText, spansFor } from "./DocText";
 import { OriginalFile } from "./OriginalFile";
+import { PrintView } from "./PrintView";
 import { History } from "./History";
 import { catLabel, errorLabel, formatWhen, GROUPS, langLabel, MARK, MT_BANNER } from "./labels";
 
@@ -106,12 +107,18 @@ function Ready({ f, onChange }: { f: FilingDetail; onChange: () => Promise<void>
     <>
       {f.fee && <FeeLine fee={f.fee} rules={rules} />}
       <DueDate key={f.due?.date ?? "none"} f={f} rules={rules} onChange={onChange} />
-      <div className="tabs" role="tablist" aria-label="Filing sections">
-        {tabs.map(([k, label]) => (
-          <button key={k} type="button" role="tab" id={`tab-${k}`} aria-selected={tab === k} aria-controls={`panel-${k}`} onClick={() => setTab(k)}>
-            {label}
-          </button>
-        ))}
+      <PrintView f={f} rules={rules} numbered={numbered} />
+      <div className="tab-row">
+        <div className="tabs" role="tablist" aria-label="Filing sections">
+          {tabs.map(([k, label]) => (
+            <button key={k} type="button" role="tab" id={`tab-${k}`} aria-selected={tab === k} aria-controls={`panel-${k}`} onClick={() => setTab(k)}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <button type="button" className="secondary print-button" onClick={() => window.print()}>
+          Print
+        </button>
       </div>
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="tabpanel">
         {tab === "notes" && (

@@ -54,3 +54,4 @@ Source: clerk meeting notes, turned into features on 2026-12-01. Work one phase 
 - Machine translation label prints on every page that shows translated text.
 - Nothing prints that would read as legal advice. Same note text as the screen.
 - Done when: print preview looks right for one English and one translated filing.
+- Status (2026-12-04): Print button on the detail view. The printed copy has a header that repeats on every page and carries the machine translation label when the filing is translated. Highlights print as gray shading plus a different underline per kind, with a key. Machine translation is not built yet, so the translated layout was checked with a simulated translated filing.
