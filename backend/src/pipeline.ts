@@ -1,12 +1,16 @@
-// Runs the steps for one filing: extract, detect language, check, map back, triage.
-// Translation (Phase 3) is not built yet: non-English text is marked "not_available" and raises priority.
+// Runs the steps for one filing: extract, detect language, translate, check, AI review, map back, triage.
+// Translation and the AI review run only when an AiContext is passed (settings on, key set). Without one,
+// non-English text is marked "not_available" and raises priority.
 import crypto from "node:crypto";
+import { judgeFiling } from "./checks/judgment.js";
 import { formBlanks } from "./checks/forms/index.js";
 import { analyze } from "./checks/index.js";
 import type { Envelope, FilingMeta, Format } from "./checks/types.js";
 import { extract } from "./ingest/extract.js";
 import { cleanLines } from "./ingest/layout.js";
 import { detectLanguage, detectSegments } from "./language/detect.js";
+import { toOriginal, translateLines, type TranslationResult } from "./language/translate.js";
+import { LlmError, type LlmProvider } from "./llm/provider.js";
 import { loadRules } from "./rules.js";
 import type { ProcessResult, Segment, StoredFinding } from "./store.js";
 import { scoreFiling } from "./triage/score.js";
@@ -21,13 +25,32 @@ export interface PipelineInput {
   method: string;
   envelope: Envelope;
   received_at: string;
+  /** Run the AI review pass. Only set by a clerk-started recheck. */
+  ai_review?: "quick" | "thorough";
 }
+
+/** What the AI may do for this run, resolved from Options settings by the job runner. */
+export interface AiContext {
+  provider: LlmProvider;
+  translate: boolean;
+  review: boolean;
+  translateModel: string;
+  judgeModel: string;
+}
+
+/** Counts and codes only, for the audit log. Never text. */
+export interface AiOutcome {
+  translation: { sent: number; failed: number; code: string | null } | null;
+  review: { mode: "quick" | "thorough"; added: number } | { mode: "quick" | "thorough"; code: string } | null;
+}
+
+export type PipelineResult = ProcessResult & { ai: AiOutcome };
 
 export function ruleCites(): Record<string, string> {
   return Object.fromEntries(loadRules().map((r) => [r.id, r.cite]));
 }
 
-export async function runPipeline(input: PipelineInput, now: Date = new Date()): Promise<ProcessResult> {
+export async function runPipeline(input: PipelineInput, now: Date = new Date(), ai: AiContext | null = null): Promise<PipelineResult> {
   // 1. Extract
   let text: string;
   let textLayer: boolean;
@@ -53,10 +76,13 @@ export async function runPipeline(input: PipelineInput, now: Date = new Date()):
   const segs = detectSegments(text, language);
   const nonEnglish = segs.some((s) => s.lang !== "eng" && text.slice(s.start, s.end).trim().length > 0);
 
-  // 3. Translate: not built yet. English text is the original; non-English segments stay untranslated.
+  // 3. Translate (machine translation for clerk review only). Without AI, English text is the original.
   // TODO(open-questions #2): machine translation needs data handling approval before real filings.
-  const englishText = text;
-  const translationStatus = nonEnglish ? "not_available" : "not_needed";
+  let tr: TranslationResult | null = null;
+  if (nonEnglish && ai?.translate) tr = await translateLines(text, segs, ai.provider, ai.translateModel);
+  const englishText = tr?.englishText ?? text;
+  const translated = !!tr?.translated;
+  const translationStatus = tr ? tr.status : nonEnglish ? "not_available" : "not_needed";
 
   // 4. Check (on the English text)
   const meta: FilingMeta = {
@@ -68,28 +94,38 @@ export async function runPipeline(input: PipelineInput, now: Date = new Date()):
   };
   const res = analyze(englishText, meta);
 
-  // 5. Map back (identity while there is no translation)
-  const segments: Segment[] = segs.map((s, idx) => ({
-    idx,
-    orig_start: s.start,
-    orig_end: s.end,
-    en_start: s.start,
-    en_end: s.end,
-    lang: s.lang,
-    translated: false,
-  }));
-  const findings: StoredFinding[] = res.findings.map((f) => ({ ...f, orig_start: f.start, orig_end: f.end }));
+  // 4b. AI review, when the clerk asked for it. On failure the automatic findings stand and the code is reported.
+  let checked = res.findings;
+  let review: AiOutcome["review"] = null;
+  if (input.ai_review && ai?.review) {
+    try {
+      const j = await judgeFiling({ englishText, meta, autos: res.findings, rules: loadRules(), provider: ai.provider, model: ai.judgeModel, mode: input.ai_review });
+      checked = j.findings;
+      review = { mode: input.ai_review, added: j.added };
+    } catch (e) {
+      review = { mode: input.ai_review, code: e instanceof LlmError ? e.code : "ai_unavailable" };
+    }
+  }
+
+  // 5. Map back to the original text
+  const segments: Segment[] = tr
+    ? tr.segments
+    : segs.map((s, idx) => ({ idx, orig_start: s.start, orig_end: s.end, en_start: s.start, en_end: s.end, lang: s.lang, translated: false }));
+  const findings: StoredFinding[] = checked.map((f) => {
+    const o = tr ? toOriginal(tr.segments, f.start, f.end) : { start: f.start, end: f.end };
+    return { ...f, orig_start: o.start, orig_end: o.end };
+  });
 
   // 6. Triage
   const form_blanks = formBlanks(englishText, res.profile);
   const triage = scoreFiling({
-    findings: res.findings,
+    findings: checked,
     profile: res.profile,
     tr88: res.tr88,
     textLayer,
     ocrConfidence,
-    translated: false,
-    translationIncomplete: nonEnglish,
+    translated,
+    translationIncomplete: nonEnglish && translationStatus !== "complete",
     receivedAt: input.received_at,
     now,
     cites: ruleCites(),
@@ -101,7 +137,7 @@ export async function runPipeline(input: PipelineInput, now: Date = new Date()):
     english_text: englishText,
     language,
     language_confidence: doc.confidence,
-    translated: false,
+    translated,
     translation_status: translationStatus,
     text_layer: textLayer,
     ocr_confidence: ocrConfidence,
@@ -113,5 +149,6 @@ export async function runPipeline(input: PipelineInput, now: Date = new Date()):
     triage,
     form_blanks,
     content_hash: crypto.createHash("sha256").update(text).digest("hex"),
+    ai: { translation: tr && tr.sent + tr.failed > 0 ? { sent: tr.sent, failed: tr.failed, code: tr.errorCode } : null, review },
   };
 }

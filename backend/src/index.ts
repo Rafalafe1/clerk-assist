@@ -8,6 +8,8 @@ import { seedDemo } from "./demo-seed.js";
 import { Jobs } from "./jobs.js";
 import { log } from "./log.js";
 import { createApp } from "./create-app.js";
+import { aiResolver } from "./llm/context.js";
+import { settingsFromConfig } from "./settings/create.js";
 import { Store } from "./store.js";
 
 /** Error code plus file name only. Never the message, which could carry filing text. */
@@ -27,9 +29,11 @@ const ready = (async () => {
   const t0 = Date.now();
   try {
     store = new Store(":memory:");
-    const jobs = new Jobs(store, config.JOB_CONCURRENCY);
-    await seedDemo(store, jobs, new Date());
-    inner = createApp({ store, jobs, syncJobs: true });
+    const settings = settingsFromConfig(store);
+    // Demo filings load without AI; uploads and rechecks use it when Options turn it on.
+    await seedDemo(store, new Jobs(store, config.JOB_CONCURRENCY), new Date());
+    const jobs = new Jobs(store, config.JOB_CONCURRENCY, undefined, aiResolver(settings));
+    inner = createApp({ store, jobs, settings, syncJobs: true });
     log("demo_seeded", { count: store.listFilings().length, ms: Date.now() - t0 });
   } catch (e) {
     startupError = startupErrorCode(e);

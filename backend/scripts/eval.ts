@@ -1,12 +1,21 @@
 // `npm run eval`: prints the scorecard. Later phases add triage, translation, AI, and fairness sections.
-import { runBaseline } from "../src/checks/baseline.js";
+import { addScore, emptyTotals, runBaseline } from "../src/checks/baseline.js";
+import { analyze, score } from "../src/checks/index.js";
+import { judgeFiling } from "../src/checks/judgment.js";
+import { AnthropicProvider } from "../src/llm/anthropic.js";
+import { MockProvider } from "../src/llm/mock.js";
+import { LlmError, type LlmProvider } from "../src/llm/provider.js";
+import { loadRules } from "../src/rules.js";
 import { runPipeline } from "../src/pipeline.js";
-import { loadSeedFilings } from "../src/seed.js";
+import { loadSeedFilings, metaOf } from "../src/seed.js";
 import { compareQueue } from "../src/triage/score.js";
 
 const args = process.argv.slice(2);
 const aiIdx = args.indexOf("--ai");
-const aiMode = aiIdx >= 0 ? (args[aiIdx + 1] ?? "quick") : "off";
+const aiMode = aiIdx >= 0 ? (args[aiIdx + 1] === "thorough" ? "thorough" : "quick") : "off";
+// Real calls only with --real and a key in ANTHROPIC_API_KEY. Synthetic seed filings only. Default is the mock.
+const real = args.includes("--real");
+const judgeModel = process.env.JUDGE_MODEL ?? "claude-sonnet-5-5";
 
 function pct(a: number, b: number): string {
   return b ? `${Math.round((100 * a) / b)}%` : "n/a";
@@ -16,7 +25,7 @@ const { totals: t, perFiling } = runBaseline(loadSeedFilings());
 
 console.log("Clerk Assist scorecard");
 console.log("======================");
-console.log(`AI pass: ${aiMode === "off" ? "off" : `${aiMode} (not available until Phase 4)`}`);
+console.log(`AI pass: ${aiMode === "off" ? "off" : `${aiMode} (${real ? `real, ${judgeModel}` : "mock provider, no calls"})`}`);
 console.log("");
 console.log("Per filing (automatic checks)");
 for (const p of perFiling) {
@@ -60,5 +69,38 @@ for (const key of ["case_type", "language"] as const) {
   console.log(`  By ${key.replace("_", " ")}: ${line}`);
 }
 console.log("");
-console.log("Translation: not built yet (Phase 3). Non-English text is detected and raises priority.");
+if (aiMode !== "off") {
+  let provider: LlmProvider;
+  if (real) {
+    if (!process.env.ANTHROPIC_API_KEY) throw new Error("--real needs ANTHROPIC_API_KEY");
+    provider = new AnthropicProvider(process.env.ANTHROPIC_API_KEY);
+  } else provider = new MockProvider();
+  const totals = emptyTotals();
+  const rules = loadRules();
+  let added = 0;
+  const failures = new Map<string, number>();
+  for (const f of loadSeedFilings()) {
+    const meta = metaOf(f);
+    const autos = analyze(f.text, meta).findings;
+    let findings = autos;
+    try {
+      const j = await judgeFiling({ englishText: f.text, meta, autos, rules, provider, model: judgeModel, mode: aiMode });
+      findings = j.findings;
+      added += j.added;
+    } catch (e) {
+      const code = e instanceof LlmError ? e.code : "ai_unavailable";
+      failures.set(code, (failures.get(code) ?? 0) + 1);
+    }
+    addScore(totals, score(f.expected, findings));
+  }
+  console.log("With the AI pass (automatic checks plus AI notes; AI never changes queue order)");
+  console.log(`  Planted problems caught:   ${totals.mustHit}/${totals.must} (${pct(totals.mustHit, totals.must)})`);
+  console.log(`  Follow-up questions asked: ${totals.askHit}/${totals.ask} (${pct(totals.askHit, totals.ask)})`);
+  console.log(`  Advice requests declined:  ${totals.advHit}/${totals.adv} (${pct(totals.advHit, totals.adv)})`);
+  console.log(`  False positives on traps:  ${totals.fp}/${totals.trap}`);
+  console.log(`  Unexpected extra findings: ${totals.extras}`);
+  console.log(`  AI notes added: ${added}. Failed calls: ${failures.size ? [...failures].map(([c, n]) => `${c} ${n}`).join(", ") : "none"}`);
+  console.log("");
+}
+console.log("Translation: built (machine translation for clerk review only). Runs when an administrator turns it on in Options; see backend/test/llm.test.ts for the masked, mock-provider checks.");
 console.log("Held-out set: none yet (data/heldout/ is empty).");

@@ -70,7 +70,9 @@ export function scoreFiling(t: TriageInput): Triage {
     const points = Math.min(w.cap, w.points * count);
     reasons.push({ signal, points, text });
   };
-  const by = (pred: (f: Finding) => boolean) => t.findings.filter(pred);
+  // AI review notes are for the clerk only. They never change queue order (CLAUDE.md rule 8).
+  const ruleFindings = t.findings.filter((f) => f.source !== "AI judgment");
+  const by = (pred: (f: Finding) => boolean) => ruleFindings.filter(pred);
 
   if (t.tr88.reject) add("tr88_ground", 1, `Rejection permitted. ${t.tr88.reason}`);
   const conf = by((f) => f.behavior === "FLAG" && f.category === "confidential_info");

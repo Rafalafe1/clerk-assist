@@ -86,6 +86,17 @@ Notes:
 - On the public Vercel demo, AI is always off and settings cannot be changed.
 - Open gap: the hosted database is in memory, so toggle changes reset to the `*_DEFAULT` values when Cloud Run restarts. The key in Secret Manager survives. A durable database is tracked for phase P6.
 
+### AI features (translation and AI review)
+Both are off until an administrator saves a key and turns them on.
+- **Translation** runs on upload for lines in another language. Model: `translate_model` (default Claude Haiku 5.5). Shown everywhere as "Machine translation for clerk review only."
+- **AI review** runs only when a clerk asks for it on a recheck (`?ai=quick` or `?ai=thorough`). Model: `judge_model` (default Claude Sonnet 5.5). Quick uses medium effort, thorough uses high.
+- **What leaves the server:** Social Security numbers and complete account numbers are replaced with `[[PII0]]` placeholders first and never sent. Translation also masks case numbers, phone numbers, emails, links, dollar amounts, and numeric dates, and checks they come back unchanged. A last check refuses any call that still contains an SSN- or account-shaped number.
+- **Checks on replies:** structured outputs plus zod. AI notes cite only corpus rule ids; a "missing" note without a valid rule becomes a question. AI notes are labeled "AI judgment" and never change queue order.
+- **Refusals:** on Sonnet 5.5, Opus 5.5, and Fable 5.2 requests ask the API for its built-in fallback model if the first model declines. A refusal that still stands is recorded as `ai_refused`; the automatic findings stay.
+- **Audit:** each filing's history records "translated", "translation_incomplete", "ai_review", or "ai_review_failed" with counts and error codes only.
+- **Key test:** `POST /api/settings/api-key/test` (admins) makes one tiny call.
+- `npm run eval -- --ai quick` uses a mock provider. Add `--real` (with `ANTHROPIC_API_KEY` set) to call Claude on the synthetic seed set.
+
 ### Deploy steps (owner)
 1. Deploy without `--allow-unauthenticated`, with `--ingress internal-and-cloud-load-balancing`, and set `IAP_AUDIENCE`, `ADMIN_EMAILS`, and `ANTHROPIC_KEY_SECRET`. Create the secret first (`gcloud secrets create <name>`); it can start with no versions.
 2. Turn on IAP for the service and grant `roles/iap.httpsResourceAccessor` to the clerks' accounts or group.

@@ -15,6 +15,8 @@ import { authenticate, currentUser, requireAdmin, type AuthOptions } from "./aut
 import { settingsFromConfig } from "./settings/create.js";
 import { ApiKeyBody } from "./settings/schema.js";
 import type { Settings } from "./settings/service.js";
+import { anthropicFactory, type ProviderFactory } from "./llm/context.js";
+import { LlmError } from "./llm/provider.js";
 import { parseAdmins } from "./auth/user.js";
 import { rateLimiters, securityHeaders, type RateLimits } from "./security.js";
 import type { Jobs } from "./jobs.js";
@@ -40,6 +42,8 @@ export interface AppDeps {
   limits?: RateLimits;
   /** Options settings and the API key. Defaults to settingsFromConfig(store). */
   settings?: Settings;
+  /** Builds the AI provider for the key test. Tests pass a mock. */
+  makeProvider?: ProviderFactory;
 }
 
 export function defaultAuth(): AuthOptions {
@@ -126,6 +130,7 @@ export function createApp({
   auth = defaultAuth(),
   limits = { perMinute: config.RATE_LIMIT_PER_MIN, writesPerMinute: config.RATE_LIMIT_WRITES_PER_MIN },
   settings = settingsFromConfig(store),
+  makeProvider = anthropicFactory,
 }: AppDeps) {
   const app = express();
   const upload = multer({
@@ -208,6 +213,25 @@ export function createApp({
   });
   app.delete("/api/settings/api-key", requireAdmin, async (_req, res) => {
     res.json({ key_status: await settings.clearKey(currentUser(res).email) });
+  });
+  // One tiny call with the saved key. Admin only, rate limited with the other writes.
+  app.post("/api/settings/api-key/test", requireAdmin, async (_req, res) => {
+    const key = await settings.apiKey();
+    if (!key) throw new HttpError(400, "no_key", "Save an API key first.");
+    const actor = currentUser(res).email;
+    try {
+      await makeProvider(key).ping(settings.values().translate_model);
+    } catch (e) {
+      const code = e instanceof LlmError ? e.code : "ai_unavailable";
+      store.addSettingsEvent(actor, "api_key_test_failed", code);
+      log("api_key_test", { ok: false, code });
+      const detail =
+        code === "ai_auth_failed" ? "The key was not accepted. Check it and save it again." : code === "ai_rate_limited" ? "Too many requests. Try again in a minute." : "Could not reach the AI service. Try again.";
+      throw new HttpError(code === "ai_auth_failed" ? 400 : 502, code, detail);
+    }
+    store.addSettingsEvent(actor, "api_key_tested", null);
+    log("api_key_test", { ok: true });
+    res.json({ ok: true });
   });
   app.get("/api/settings/history", requireAdmin, (_req, res) => {
     res.json(settings.history());
@@ -342,7 +366,8 @@ export function createApp({
 
   app.post("/api/filings/:id/recheck", async (req, res) => {
     const q = RecheckQuery.parse(req.query);
-    if (q.ai !== "off") throw new HttpError(400, "ai_not_available", "The AI pass is not built yet.");
+    if (q.ai !== "off" && !(await settings.view()).ai_available)
+      throw new HttpError(400, "ai_not_available", "The AI review is off. An administrator can turn it on in Options.");
     const f = store.getFiling(req.params.id);
     if (!f) throw new HttpError(404, "not_found");
     if (f.original_text == null) throw new HttpError(409, "text_purged", "The text was deleted under the retention policy.");
@@ -354,6 +379,7 @@ export function createApp({
       method: f.method ?? "e-filed",
       envelope: f.envelope,
       received_at: f.received_at,
+      ai_review: q.ai === "off" ? undefined : q.ai,
     });
     if (syncJobs) await jobs.idle();
     res.status(202).json({ id: f.id, job_state: "queued" });
