@@ -70,8 +70,24 @@ How it works:
 - Security headers on every response: strict Content Security Policy (this site only, no inline code), HSTS, no framing, no referrer, nosniff.
 - Rate limits are in memory per instance. With `--max-instances 1` that is exact.
 
+### API key and Options settings
+Admins (listed in `ADMIN_EMAILS`) set the Anthropic API key and the AI toggles through the settings API (`/api/settings`). The Options screen comes in a later phase. The key is write-only: the API shows only whether a key is set, its last 4 characters, and when it was set.
+
+| Variable | What it does |
+| --- | --- |
+| `ANTHROPIC_KEY_SECRET` | Cloud Run. A Secret Manager secret, `projects/<project>/secrets/<name>`. Saving adds a version; removing destroys all versions. The service account needs `roles/secretmanager.secretAccessor` and `roles/secretmanager.secretVersionManager` on that secret. |
+| `SETTINGS_ENC_KEY` | Local. 32 random bytes, base64 (`openssl rand -base64 32`). The key is encrypted with AES-256-GCM in the SQLite settings table. Losing this value means setting the key again. |
+| `ANTHROPIC_API_KEY` | Optional server key, used when none is saved. Options shows it as "set by server". |
+| `AI_ENABLED_DEFAULT`, `TRANSLATION_ENABLED_DEFAULT` | Starting values for the toggles (`false` by default). Saved settings win. |
+
+Notes:
+- With no key storage configured, saving a key answers 503 `key_storage_not_configured`.
+- Every settings change and key save or removal goes into a settings audit log (`/api/settings/history`, admins only) with the admin's email. The key itself is never logged or stored in plain text.
+- On the public Vercel demo, AI is always off and settings cannot be changed.
+- Open gap: the hosted database is in memory, so toggle changes reset to the `*_DEFAULT` values when Cloud Run restarts. The key in Secret Manager survives. A durable database is tracked for phase P6.
+
 ### Deploy steps (owner)
-1. Deploy without `--allow-unauthenticated`, with `--ingress internal-and-cloud-load-balancing`, and set `IAP_AUDIENCE` and `ADMIN_EMAILS`.
+1. Deploy without `--allow-unauthenticated`, with `--ingress internal-and-cloud-load-balancing`, and set `IAP_AUDIENCE`, `ADMIN_EMAILS`, and `ANTHROPIC_KEY_SECRET`. Create the secret first (`gcloud secrets create <name>`); it can start with no versions.
 2. Turn on IAP for the service and grant `roles/iap.httpsResourceAccessor` to the clerks' accounts or group.
 3. Check: `/api/health` answers 200, and `/api/me` shows your email.
 

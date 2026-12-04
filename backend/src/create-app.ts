@@ -11,11 +11,15 @@ import { keepOriginal, originalHeaders, originalInfo } from "./originals.js";
 import { FLAG_FAMILY } from "./checks/index.js";
 import { AUTH_MODE, config, HOSTED, LIMITS, OCR_ENABLED, SYNC_JOBS } from "./config.js";
 import { googleIapVerifier } from "./auth/iap.js";
-import { authenticate, currentUser, type AuthOptions } from "./auth/middleware.js";
+import { authenticate, currentUser, requireAdmin, type AuthOptions } from "./auth/middleware.js";
+import { settingsFromConfig } from "./settings/create.js";
+import { ApiKeyBody } from "./settings/schema.js";
+import type { Settings } from "./settings/service.js";
 import { parseAdmins } from "./auth/user.js";
 import { rateLimiters, securityHeaders, type RateLimits } from "./security.js";
 import type { Jobs } from "./jobs.js";
 import { addBatch, newId } from "./batch.js";
+import { HttpError } from "./http-error.js";
 import { log } from "./log.js";
 import { ruleCites } from "./pipeline.js";
 import { loadRules } from "./rules.js";
@@ -34,6 +38,8 @@ export interface AppDeps {
   /** Sign-in settings. Defaults come from config (AUTH_MODE, IAP_AUDIENCE, ADMIN_EMAILS). */
   auth?: AuthOptions;
   limits?: RateLimits;
+  /** Options settings and the API key. Defaults to settingsFromConfig(store). */
+  settings?: Settings;
 }
 
 export function defaultAuth(): AuthOptions {
@@ -111,15 +117,6 @@ function envelopeFromFee(fee: z.infer<typeof Fee>) {
 }
 
 
-class HttpError extends Error {
-  constructor(
-    public status: number,
-    public code: string,
-    public detail?: string,
-  ) {
-    super(code);
-  }
-}
 
 export function createApp({
   store,
@@ -128,6 +125,7 @@ export function createApp({
   syncJobs = SYNC_JOBS,
   auth = defaultAuth(),
   limits = { perMinute: config.RATE_LIMIT_PER_MIN, writesPerMinute: config.RATE_LIMIT_WRITES_PER_MIN },
+  settings = settingsFromConfig(store),
 }: AppDeps) {
   const app = express();
   const upload = multer({
@@ -148,7 +146,7 @@ export function createApp({
     if (req.headers.origin === config.CORS_ORIGIN) {
       res.setHeader("Access-Control-Allow-Origin", config.CORS_ORIGIN);
       res.setHeader("Vary", "Origin");
-      res.setHeader("Access-Control-Allow-Methods", "GET,POST,PATCH,OPTIONS");
+      res.setHeader("Access-Control-Allow-Methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS");
       res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-Dev-User");
     }
     if (req.method === "OPTIONS") return void res.sendStatus(204);
@@ -157,8 +155,9 @@ export function createApp({
   app.use(express.json({ limit: "1mb" }));
 
   // Health stays open so Cloud Run can probe the container. Everything else under /api needs a user.
-  app.get("/api/health", (_req, res) => {
-    res.json({ ok: true, ai: false, translation: false, hosted: HOSTED, ocr: OCR_ENABLED, max_upload_bytes: LIMITS.maxFileBytes });
+  app.get("/api/health", async (_req, res) => {
+    const s = await settings.view();
+    res.json({ ok: true, ai: s.ai_available, translation: s.translation_available, hosted: HOSTED, ocr: OCR_ENABLED, max_upload_bytes: LIMITS.maxFileBytes });
   });
   const limit = rateLimiters(limits);
   app.use("/api", authenticate(auth), limit.general);
@@ -193,6 +192,25 @@ export function createApp({
   app.get("/api/me", (_req, res) => {
     const u = currentUser(res);
     res.json({ email: u.email, role: u.role, auth_mode: auth.mode });
+  });
+
+  // Options. Everyone signed in can see the settings (never the key). Only admins can change them.
+  app.get("/api/settings", async (_req, res) => {
+    res.json({ ...(await settings.view()), can_edit: currentUser(res).role === "admin" });
+  });
+  app.put("/api/settings", requireAdmin, async (req, res) => {
+    settings.update(req.body ?? {}, currentUser(res).email);
+    res.json({ ...(await settings.view()), can_edit: true });
+  });
+  app.put("/api/settings/api-key", requireAdmin, async (req, res) => {
+    const { key } = ApiKeyBody.parse(req.body ?? {});
+    res.json({ key_status: await settings.setKey(key, currentUser(res).email) });
+  });
+  app.delete("/api/settings/api-key", requireAdmin, async (_req, res) => {
+    res.json({ key_status: await settings.clearKey(currentUser(res).email) });
+  });
+  app.get("/api/settings/history", requireAdmin, (_req, res) => {
+    res.json(settings.history());
   });
 
   app.get("/api/rules", (_req, res) => {

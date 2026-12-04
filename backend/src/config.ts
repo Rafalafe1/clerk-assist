@@ -21,6 +21,15 @@ const Env = z.object({
   // Requests per minute per user (or per address when signed out).
   RATE_LIMIT_PER_MIN: z.coerce.number().int().positive().default(300),
   RATE_LIMIT_WRITES_PER_MIN: z.coerce.number().int().positive().default(30),
+  // API key storage. Cloud Run: a Secret Manager secret, "projects/<project>/secrets/<name>".
+  ANTHROPIC_KEY_SECRET: z.string().regex(/^projects\/[^/]+\/secrets\/[^/]+$/).optional(),
+  // Local: 32-byte key, base64, used to encrypt the API key in SQLite. Generate with: openssl rand -base64 32
+  SETTINGS_ENC_KEY: z.string().optional(),
+  // Server-set key. Used when no key is saved in settings.
+  ANTHROPIC_API_KEY: z.string().optional(),
+  // Starting values for the toggles. Saved settings win. The in-memory hosted database starts from these on every restart.
+  AI_ENABLED_DEFAULT: z.enum(["true", "false"]).default("false"),
+  TRANSLATION_ENABLED_DEFAULT: z.enum(["true", "false"]).default("false"),
 });
 
 export const config = Env.parse(process.env);

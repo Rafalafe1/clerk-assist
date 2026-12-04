@@ -92,7 +92,36 @@ CREATE TABLE IF NOT EXISTS events (
   note TEXT
 );
 CREATE INDEX IF NOT EXISTS events_filing ON events(filing_id);
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_by TEXT,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS settings_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  at TEXT NOT NULL,
+  actor TEXT NOT NULL,
+  action TEXT NOT NULL,
+  detail TEXT
+);
 `;
+
+export interface SettingRow {
+  key: string;
+  value: string;
+  updated_by: string | null;
+  updated_at: string;
+}
+
+export interface SettingsEvent {
+  id: number;
+  at: string;
+  actor: string;
+  action: string;
+  /** Names and non-secret values only, for example "ai_enabled: false to true". Never a key. */
+  detail: string | null;
+}
 
 export interface NewFiling {
   id: string;
@@ -408,6 +437,30 @@ export class Store {
       this.addEvent(id, actor, action, cur.status, to, note);
     });
     tx();
+  }
+
+  getSetting(key: string): SettingRow | null {
+    return (this.db.prepare("SELECT * FROM settings WHERE key = ?").get(key) as SettingRow | undefined) ?? null;
+  }
+
+  setSetting(key: string, value: string, actor: string): void {
+    this.db
+      .prepare(
+        "INSERT INTO settings (key, value, updated_by, updated_at) VALUES (?,?,?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at",
+      )
+      .run(key, value, actor, new Date().toISOString());
+  }
+
+  deleteSetting(key: string): void {
+    this.db.prepare("DELETE FROM settings WHERE key = ?").run(key);
+  }
+
+  addSettingsEvent(actor: string, action: string, detail: string | null): void {
+    this.db.prepare("INSERT INTO settings_events (at, actor, action, detail) VALUES (?,?,?,?)").run(new Date().toISOString(), actor, action, detail);
+  }
+
+  settingsEvents(limit = 50): SettingsEvent[] {
+    return this.db.prepare("SELECT * FROM settings_events ORDER BY id DESC LIMIT ?").all(limit) as SettingsEvent[];
   }
 
   /** Delete filing text and finding text older than the retention window. Keeps ids, statuses, scores, and the audit log. */
