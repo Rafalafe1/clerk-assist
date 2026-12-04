@@ -1,6 +1,18 @@
 // Deterministic, explainable triage. Pure function: same input, same output. No AI.
 import type { Finding, Profile, Tr88 } from "../checks/types.js";
-import { BANDS, LOW_OCR_CONFIDENCE, PIN_LABEL, PIN_PROTECTION_ORDERS, WEIGHTS, type BandId, type SignalKey } from "./config.js";
+import { daysUntil } from "../deadlines.js";
+import {
+  BANDS,
+  COURT_TIME_ZONE,
+  DUE_SOON_DAYS,
+  LOW_OCR_CONFIDENCE,
+  NOT_INCOMPLETE,
+  PIN_LABEL,
+  PIN_PROTECTION_ORDERS,
+  WEIGHTS,
+  type BandId,
+  type SignalKey,
+} from "./config.js";
 
 export interface TriageInput {
   findings: Finding[];
@@ -15,6 +27,10 @@ export interface TriageInput {
   /** rule id -> short citation, used in reasons */
   cites: Record<string, string>;
   pinProtectionOrders?: boolean;
+  /** Clerk-set due date, YYYY-MM-DD. */
+  dueDate?: string | null;
+  /** Defaults to the court time zone. */
+  timeZone?: string;
 }
 
 export interface TriageReason {
@@ -75,6 +91,15 @@ export function scoreFiling(t: TriageInput): Triage {
   add("hard_sentence", hard.length, `${plural(hard.length, "hard-to-follow sentence")}`);
   const days = Math.max(0, Math.floor((t.now.getTime() - Date.parse(t.receivedAt)) / DAY_MS));
   add("waiting", days, `Waiting ${plural(days, "day")}`);
+
+  // A near deadline raises an incomplete filing. A filing with nothing to review gets no deadline points.
+  const incomplete = reasons.some((r) => !NOT_INCOMPLETE.includes(r.signal as SignalKey));
+  if (t.dueDate && incomplete) {
+    const left = daysUntil(t.dueDate, t.now, t.timeZone ?? COURT_TIME_ZONE);
+    const what = missing.length ? `${plural(missing.length, "item")} missing` : "items to review";
+    if (left <= 0) add("due_now", 1, `${left === 0 ? "Due today" : `Past due by ${plural(-left, "day")}`} and ${what}`);
+    else if (left <= DUE_SOON_DAYS) add("due_soon", 1, `Due in ${plural(left, "day")} and ${what}`);
+  }
 
   reasons.sort((a, b) => b.points - a.points);
   const score = reasons.reduce((s, r) => s + r.points, 0);

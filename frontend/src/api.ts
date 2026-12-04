@@ -112,6 +112,11 @@ export interface EventRow {
   note: string | null;
 }
 
+export interface Due {
+  date: string;
+  type: string;
+}
+
 export interface FeeStatus {
   state: "paid" | "waived" | "not_required" | "not_paid" | "unknown";
   label: string;
@@ -157,6 +162,9 @@ export interface FilingDetail {
   format?: Record<string, unknown> | null;
   tr88: { reject: boolean; reason: string } | null;
   fee?: FeeStatus;
+  due?: Due | null;
+  /** Deadline type the checks suggest, for example "sc4_jury" for a jury request. */
+  due_suggestion?: string | null;
   profile: ({ title: string } & Record<string, unknown>) | null;
   triage: Triage | null;
   status: Status;
@@ -213,6 +221,12 @@ const httpApi = {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ status, actor: actor || undefined, note: note || undefined }),
+    }),
+  setDue: (id: string, date: string | null, type: string, actor: string) =>
+    call<{ due: Due | null; triage: Triage | null; events: EventRow[] }>(`/api/filings/${encodeURIComponent(id)}/due`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ date, type, actor: actor || undefined }),
     }),
   confirmComplete: (id: string, actor: string, note: string) =>
     call<{ status: Status; events: EventRow[] }>(`/api/filings/${encodeURIComponent(id)}/confirm-complete`, {

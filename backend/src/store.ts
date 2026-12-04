@@ -40,7 +40,9 @@ CREATE TABLE IF NOT EXISTS filings (
   profile_json TEXT,
   processed_at TEXT,
   content_hash TEXT,
-  purged_at TEXT
+  purged_at TEXT,
+  due_date TEXT,
+  due_type TEXT
 );
 CREATE TABLE IF NOT EXISTS segments (
   filing_id TEXT NOT NULL,
@@ -156,6 +158,7 @@ export interface FilingRow {
   processed_at: string | null;
   content_hash: string | null;
   purged_at: string | null;
+  due: { date: string; type: string } | null;
 }
 
 export interface EventRow {
@@ -212,6 +215,7 @@ function toRow(r: Raw): FilingRow {
     processed_at: (r.processed_at as string | null) ?? null,
     content_hash: (r.content_hash as string | null) ?? null,
     purged_at: (r.purged_at as string | null) ?? null,
+    due: typeof r.due_date === "string" ? { date: r.due_date, type: (r.due_type as string | null) ?? "clerk" } : null,
   };
 }
 
@@ -223,6 +227,24 @@ export class Store {
     this.db = new Database(file);
     this.db.pragma("journal_mode = WAL");
     this.db.exec(SCHEMA);
+    this.migrate();
+  }
+
+  /** Adds columns that older databases lack. */
+  private migrate(): void {
+    const cols = new Set((this.db.prepare("PRAGMA table_info(filings)").all() as { name: string }[]).map((c) => c.name));
+    if (!cols.has("due_date")) this.db.exec("ALTER TABLE filings ADD COLUMN due_date TEXT");
+    if (!cols.has("due_type")) this.db.exec("ALTER TABLE filings ADD COLUMN due_type TEXT");
+  }
+
+  /** Set or clear the clerk's due date. The audit note holds only the date and type, never filing text. */
+  setDue(id: string, due: { date: string; type: string } | null, actor: string): void {
+    const tx = this.db.transaction(() => {
+      const ok = this.db.prepare("UPDATE filings SET due_date = ?, due_type = ? WHERE id = ?").run(due?.date ?? null, due?.type ?? null, id);
+      if (!ok.changes) throw new Error("not_found");
+      this.addEvent(id, actor, due ? "due_date_set" : "due_date_cleared", null, null, due ? `${due.date} (${due.type})` : null);
+    });
+    tx();
   }
 
   close(): void {

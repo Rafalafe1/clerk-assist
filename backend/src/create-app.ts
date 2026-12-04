@@ -5,6 +5,7 @@ import multer from "multer";
 import { z } from "zod";
 import { buildChecklist } from "./checks/checklist/index.js";
 import { feeStatus } from "./checks/fee.js";
+import { DEADLINE_TYPE_IDS, isIsoDate, suggestDeadlineType } from "./deadlines.js";
 import { FLAG_FAMILY } from "./checks/index.js";
 import { AUTH_MODE, config, HOSTED, LIMITS, OCR_ENABLED, SYNC_JOBS } from "./config.js";
 import { googleIapVerifier } from "./auth/iap.js";
@@ -62,6 +63,13 @@ const PatchBody = z.object({
   status: z.enum(STATUSES),
   note: z.string().max(2000).optional(),
   // Only used on the anonymous public demo. Signed-in users are recorded by their sign-in email.
+  actor: z.string().trim().min(1).max(80).optional(),
+});
+
+const DueBody = z.object({
+  // null clears the due date.
+  date: z.string().refine(isIsoDate, "must be a real date written YYYY-MM-DD").nullable(),
+  type: z.enum(DEADLINE_TYPE_IDS).default("clerk"),
   actor: z.string().trim().min(1).max(80).optional(),
 });
 
@@ -170,6 +178,7 @@ export function createApp({
       receivedAt: f.received_at,
       now: now(),
       cites,
+      dueDate: f.due?.date ?? null,
     });
   }
 
@@ -295,6 +304,8 @@ export function createApp({
       checklist,
       tr88: f.tr88,
       fee: feeStatus(f.envelope, f.method),
+      due: f.due,
+      due_suggestion: suggestDeadlineType(findings),
       profile: f.profile,
       triage: currentTriage(f),
       status: f.status,
@@ -340,6 +351,19 @@ export function createApp({
     store.setStatus(f.id, body.status, actor, note);
     log("status_change", { id: f.id, to: body.status });
     res.json({ id: f.id, status: body.status, events: store.events(f.id) });
+  });
+
+  // The clerk sets or clears a due date. Triage uses it only to raise an incomplete filing.
+  app.post("/api/filings/:id/due", (req, res) => {
+    const body = DueBody.parse(req.body ?? {});
+    const f = store.getFiling(req.params.id);
+    if (!f) throw new HttpError(404, "not_found");
+    const actor = auth.mode === "off" ? (body.actor ?? "Demo user") : currentUser(res).email;
+    const due = body.date ? { date: body.date, type: body.type } : null;
+    store.setDue(f.id, due, actor);
+    log(due ? "due_date_set" : "due_date_cleared", { id: f.id });
+    const updated = store.getFiling(f.id)!;
+    res.json({ id: f.id, due: updated.due, triage: currentTriage(updated), events: store.events(f.id) });
   });
 
   // The clerk confirms that a filing with no problems found by checks is complete. Moves it to processed; never rejects.

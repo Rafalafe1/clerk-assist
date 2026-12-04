@@ -5,6 +5,8 @@ const ACTIONS: Record<string, string> = {
   received: "Received",
   status_change: "Changed status",
   confirm_complete: "Confirmed complete",
+  due_date_set: "Set due date",
+  due_date_cleared: "Cleared due date",
   recheck: "Checked again",
   checked: "Checks finished",
   purged: "Text deleted under the retention policy",

@@ -40,7 +40,7 @@ How many days before a due date should an incomplete filing move up the queue, a
 
 - Status: open
 - Affects: `triage/config.ts` (deadline signal), `docs/clerk-feedback-plan.md` Phase D
-- Current choice: none yet. Placeholder value goes in config with a TODO.
+- Current choice: placeholders in `triage/config.ts`. An incomplete filing due within 3 days gets 15 points; due today or past due gets 25. A filing with nothing to review gets none.
 
 ## 7. First official form for field-by-field compare
 Which official Indiana form should the field compare cover first (for example the OJA protection order petition under IC 34-26-5-3, or the small claims notice of claim)?
@@ -55,3 +55,11 @@ Which counties does the client serve, and what local rules apply to filings ther
 - Status: open
 - Affects: county checklist layer, `docs/clerk-feedback-plan.md` Phase C
 - Current choice: statewide checklist only. County layer stays empty until a local rule with an official source is added to the corpus.
+
+## 9. Counting deadline days
+How are deadline days counted (for example the S.C. 4(C) 10-day jury request window), and what start date does the clerk use?
+
+- Status: open
+- Affects: `backend/src/deadlines.ts`
+- Why it matters: Trial Rule 6 (computing time) is not in the corpus, and the start date (when the defendant received the notice of claim) is not in the filing data.
+- Current choice: the clerk enters every due date. The app shows the S.C. 4(C) text and suggests that deadline type when the checks find a jury request, but never computes a date.

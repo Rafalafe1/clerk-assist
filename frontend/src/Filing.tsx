@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiError, api, type FeeStatus, type FilingDetail, type Finding, type Rule } from "./api";
 import { Checklist } from "./Checklist";
 import { DecisionBar } from "./DecisionBar";
+import { DueDate } from "./DueDate";
 import { DocText, spansFor } from "./DocText";
 import { History } from "./History";
 import { catLabel, errorLabel, formatWhen, GROUPS, langLabel, MARK, MT_BANNER } from "./labels";
@@ -66,12 +67,12 @@ export function Filing({ id }: { id: string }) {
           )}
         </p>
       )}
-      {f.job_state === "ready" && <Ready key={f.id} f={f} />}
+      {f.job_state === "ready" && <Ready key={f.id} f={f} onChange={load} />}
     </article>
   );
 }
 
-function Ready({ f }: { f: FilingDetail }) {
+function Ready({ f, onChange }: { f: FilingDetail; onChange: () => Promise<void> }) {
   const rules = useRules();
   const [tab, setTab] = useState<Tab>("notes");
   const [focus, setFocus] = useState<number | null>(null);
@@ -103,6 +104,7 @@ function Ready({ f }: { f: FilingDetail }) {
   return (
     <>
       {f.fee && <FeeLine fee={f.fee} rules={rules} />}
+      <DueDate key={f.due?.date ?? "none"} f={f} rules={rules} onChange={onChange} />
       <div className="tabs" role="tablist" aria-label="Filing sections">
         {tabs.map(([k, label]) => (
           <button key={k} type="button" role="tab" id={`tab-${k}`} aria-selected={tab === k} aria-controls={`panel-${k}`} onClick={() => setTab(k)}>

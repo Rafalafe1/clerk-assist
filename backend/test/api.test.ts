@@ -154,6 +154,34 @@ describe("TR 88 guardrail and audit log", () => {
     expect(form.finding_ids.every((id) => ids.has(id))).toBe(true);
   });
 
+  it("sets a due date, raises the filing, logs it, and clears it", async () => {
+    const before = (await request(app).get("/api/filings/EV-02")).body.triage.score as number;
+    const set = await request(app).post("/api/filings/EV-02/due").send({ date: "2026-11-08", actor: "Test clerk" });
+    expect(set.status).toBe(200);
+    expect(set.body.due).toEqual({ date: "2026-11-08", type: "clerk" });
+    expect(set.body.triage.score).toBeGreaterThan(before);
+    expect(set.body.triage.reasons.some((r: { text: string }) => r.text.startsWith("Due in 2 days"))).toBe(true);
+    expect(store.events("EV-02").at(-1)).toMatchObject({ action: "due_date_set", note: "2026-11-08 (clerk)" });
+    const row = (await request(app).get("/api/queue?page_size=50")).body.rows.find((r: { id: string }) => r.id === "EV-02");
+    expect(row.triage.score).toBe(set.body.triage.score);
+
+    const cleared = await request(app).post("/api/filings/EV-02/due").send({ date: null, actor: "Test clerk" });
+    expect(cleared.body.due).toBeNull();
+    expect(cleared.body.triage.score).toBe(before);
+    expect(store.events("EV-02").at(-1)!.action).toBe("due_date_cleared");
+  });
+
+  it("rejects a bad due date or deadline type", async () => {
+    expect((await request(app).post("/api/filings/EV-02/due").send({ date: "2026-02-30" })).status).toBe(400);
+    expect((await request(app).post("/api/filings/EV-02/due").send({ date: "2026-12-01", type: "made_up" })).status).toBe(400);
+    expect((await request(app).post("/api/filings/NOPE/due").send({ date: "2026-12-01" })).status).toBe(404);
+  });
+
+  it("suggests the S.C. 4(C) window for the jury request", async () => {
+    expect((await request(app).get("/api/filings/SC-03")).body.due_suggestion).toBe("sc4_jury");
+    expect((await request(app).get("/api/filings/CC-03")).body.due_suggestion).toBeNull();
+  });
+
   it("confirms complete only when checks found no problems", async () => {
     const bad = await request(app).post("/api/filings/CC-01/confirm-complete").send({ actor: "Test clerk" });
     expect(bad.status).toBe(409);

@@ -4,7 +4,7 @@ import { buildChecklist } from "../../../backend/src/checks/checklist/index";
 import { feeStatus } from "../../../backend/src/checks/fee";
 import type { Finding, Profile } from "../../../backend/src/checks/types";
 import { queueView, summarize } from "../../../backend/src/triage/queue-view";
-import { ApiError, type EventRow, type FilingDetail, type Health, type Me, type QueuePage, type QueueQuery, type QueueRow, type Rule, type Status, type Summary } from "../api";
+import { ApiError, type Api, type EventRow, type FilingDetail, type Health, type Me, type QueuePage, type QueueQuery, type QueueRow, type Rule, type Status, type Summary } from "../api";
 import snapshot from "./snapshot.json";
 
 const data = snapshot as unknown as { queue: QueueRow[]; filings: Record<string, FilingDetail>; rules: Rule[] };
@@ -84,6 +84,10 @@ export const demoApi = {
   batch: (_file: File) => {
     void _file;
     return off() as Promise<{ ids: string[] }>;
+  },
+  setDue: (_id: string, _date: string | null, _type: string, _actor: string) => {
+    void [_id, _date, _type, _actor];
+    return Promise.reject(new ApiError(501, "demo", "Due dates are off in this hosted demo. Run the app locally to set one.")) as ReturnType<Api["setDue"]>;
   },
   confirmComplete: (id: string, actor: string, note: string) => {
     const f = data.filings[id];
