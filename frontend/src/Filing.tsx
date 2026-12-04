@@ -4,6 +4,7 @@ import { Checklist } from "./Checklist";
 import { DecisionBar } from "./DecisionBar";
 import { DueDate } from "./DueDate";
 import { DocText, spansFor } from "./DocText";
+import { OriginalFile } from "./OriginalFile";
 import { History } from "./History";
 import { catLabel, errorLabel, formatWhen, GROUPS, langLabel, MARK, MT_BANNER } from "./labels";
 
@@ -171,6 +172,7 @@ function Verdict({ f }: { f: FilingDetail }) {
 
 function TextTab({ f, numbered }: { f: FilingDetail; numbered: Numbered[] }) {
   const [view, setView] = useState<"en" | "orig">("en");
+  const [showFile, setShowFile] = useState(true);
   if (f.purged) return <p className="muted">The text was deleted under the retention policy. Status, score, and the audit log remain.</p>;
   const nonEnglish = f.segments.some((s) => s.lang && s.lang !== "eng") || (f.language != null && f.language !== "eng");
   const showBoth = f.translated;
@@ -199,26 +201,38 @@ function TextTab({ f, numbered }: { f: FilingDetail; numbered: Numbered[] }) {
           </ul>
         </details>
       )}
-      {showBoth && (
-        <div className="toggle" role="group" aria-label="Text version">
-          <button type="button" aria-pressed={view === "orig"} onClick={() => setView("orig")}>
-            Original
+      {f.original && (
+        <p>
+          <button type="button" className="secondary" aria-pressed={showFile} onClick={() => setShowFile(!showFile)}>
+            {showFile ? "Hide uploaded original" : "Show uploaded original"}
           </button>
-          <button type="button" aria-pressed={view === "en"} onClick={() => setView("en")}>
-            English
-          </button>
-        </div>
+        </p>
       )}
-      <div className={showBoth ? "pair" : undefined}>
-        {showBoth && (
-          <div className={view === "orig" ? "pane active" : "pane"}>
-            <h2 className="small">Original</h2>
-            <DocText text={f.original_text ?? ""} spans={spansFor(numbered, "orig")} label="Original filing text with highlighted notes" idPrefix="mark-orig" />
+      <div className={f.original && showFile ? "with-original" : undefined}>
+        {f.original && showFile && <OriginalFile id={f.id} info={f.original} name={f.meta.source_name} />}
+        <div>
+          {showBoth && (
+            <div className="toggle" role="group" aria-label="Text version">
+              <button type="button" aria-pressed={view === "orig"} onClick={() => setView("orig")}>
+                Original
+              </button>
+              <button type="button" aria-pressed={view === "en"} onClick={() => setView("en")}>
+                English
+              </button>
+            </div>
+          )}
+          <div className={showBoth ? "pair" : undefined}>
+            {showBoth && (
+              <div className={view === "orig" ? "pane active" : "pane"}>
+                <h2 className="small">Original</h2>
+                <DocText text={f.original_text ?? ""} spans={spansFor(numbered, "orig")} label="Original filing text with highlighted notes" idPrefix="mark-orig" />
+              </div>
+            )}
+            <div className={!showBoth || view === "en" ? "pane active" : "pane"}>
+              {showBoth && <h2 className="small">English (machine translation)</h2>}
+              <DocText text={f.english_text ?? ""} spans={spansFor(numbered, "en")} label="Filing text with highlighted notes" idPrefix="mark-en" />
+            </div>
           </div>
-        )}
-        <div className={!showBoth || view === "en" ? "pane active" : "pane"}>
-          {showBoth && <h2 className="small">English (machine translation)</h2>}
-          <DocText text={f.english_text ?? ""} spans={spansFor(numbered, "en")} label="Filing text with highlighted notes" idPrefix="mark-en" />
         </div>
       </div>
     </section>

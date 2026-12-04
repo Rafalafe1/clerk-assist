@@ -1,6 +1,7 @@
 // Runs the steps for one filing: extract, detect language, check, map back, triage.
 // Translation (Phase 3) is not built yet: non-English text is marked "not_available" and raises priority.
 import crypto from "node:crypto";
+import { formBlanks } from "./checks/forms/index.js";
 import { analyze } from "./checks/index.js";
 import type { Envelope, FilingMeta, Format } from "./checks/types.js";
 import { extract } from "./ingest/extract.js";
@@ -80,6 +81,7 @@ export async function runPipeline(input: PipelineInput, now: Date = new Date()):
   const findings: StoredFinding[] = res.findings.map((f) => ({ ...f, orig_start: f.start, orig_end: f.end }));
 
   // 6. Triage
+  const form_blanks = formBlanks(englishText, res.profile);
   const triage = scoreFiling({
     findings: res.findings,
     profile: res.profile,
@@ -91,6 +93,7 @@ export async function runPipeline(input: PipelineInput, now: Date = new Date()):
     receivedAt: input.received_at,
     now,
     cites: ruleCites(),
+    formBlanks: form_blanks,
   });
 
   return {
@@ -108,6 +111,7 @@ export async function runPipeline(input: PipelineInput, now: Date = new Date()):
     tr88: res.tr88,
     profile: res.profile,
     triage,
+    form_blanks,
     content_hash: crypto.createHash("sha256").update(text).digest("hex"),
   };
 }

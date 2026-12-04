@@ -1,0 +1,47 @@
+// SYNTHETIC TEST DOCUMENT. Fictional people, places, and case numbers. Laid out like OJA form PO-0100.
+// `blank` lists field ids to leave empty, so tests can check what the compare marks missing.
+export function syntheticPo0100(blank: string[] = []): string {
+  const v = (id: string, value: string, empty = "______________") => (blank.includes(id) ? empty : value);
+  const x = (id: string) => (blank.includes(id) ? "___" : "_X_");
+  return [
+    "[SYNTHETIC TEST DOCUMENT. Fictional people, places, and case numbers. Not for filing.]",
+    "STATE OF INDIANA ) IN THE EXAMPLE SUPERIOR COURT",
+    ") SS: (CIVIL DIVISION, ROOM 2)",
+    `COUNTY OF ${v("county", "Example")} )`,
+    "CASE NO. __________________________",
+    `${v("petitioner", "Dana Q. Sample")}, )`,
+    "Petitioner (Your Name) )",
+    "vs. )",
+    `${v("respondent", "Robin T. Placeholder")}, )`,
+    "Respondent (Person to be Restrained) )",
+    "PETITION FOR AN ORDER FOR PROTECTION AND REQUEST FOR A",
+    "HEARING—Filed by Person Seeking Protection",
+    "1. I am filing this Petition for myself:",
+    "___a. I am or have been a victim of domestic or family violence;",
+    `${x("basis")}c. I am or have been a victim of stalking;`,
+    "2. The Respondent’s relationship to me is:",
+    `${x("relationship")} the Respondent used to be my spouse;`,
+    "___ the Respondent and I have a child in common;",
+    `3. How old is the Respondent? ${v("respondent_age", "41", "________")} years old.`,
+    "5. This case is filed in this county because:",
+    `${x("venue")} c. I live in this county.`,
+    "6. If you are not represented by an attorney, fill in your public mailing address:",
+    v("mailing_address", "PO Box 000, Example City, IN 00000", "__________________________________________________________________"),
+    "7. The Respondent has committed the following act(s) of domestic or family",
+    `${x("acts")} the Respondent threatened to cause physical harm to me;`,
+    `Date of Incident #1: ${v("incident_date", "10/01/2026")}`,
+    `Place of Incident: ${v("incident_place", "Example Park")}`,
+    "Description of Incident:",
+    v("incident_description", "The Respondent followed me through the park and shouted at me.", "__________________________________________________________________"),
+    "List the names of all of the people who were present during the incident. You",
+    "must include your own name if you were present:",
+    v("incident_people", "Dana Q. Sample", "__________________________________________________________________"),
+    "9. I am asking the Court to order the following relief (check all which apply) :",
+    `${x("relief")} Prohibit the Respondent from harassing, annoying, telephoning, contacting,`,
+    `10. Number of pages attached: ${v("pages_attached", "0", "_____")}`,
+    `DATE: ${v("date", "11/02/2026")} ___________________________________`,
+    "PETITIONER (Signature)",
+    v("printed_name", "Dana Q. Sample", "___________________________________"),
+    "PETITIONER (Type or print name)",
+  ].join("\n");
+}

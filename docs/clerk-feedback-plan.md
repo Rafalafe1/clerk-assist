@@ -46,6 +46,7 @@ Source: clerk meeting notes, turned into features on 2026-12-01. Work one phase 
 - Field-by-field compare: for each official form in scope, a field list with the official form URL, effective date, and verification note. The check marks each field filled, blank, or could not verify.
 - Start with one form. Which one is open question #7.
 - Done when: the chosen form's synthetic filings show the field list, and blank fields appear in the checklist.
+- Status (2026-12-04): original view done for PDF, PNG, and JPEG uploads; TIFF and Word files download. Originals are purged with the text. Form compare covers OJA form PO-0100, the protection order petition; its field list waits for a person to confirm it (open question #7).
 
 ## Phase F: print view
 

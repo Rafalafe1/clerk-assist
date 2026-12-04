@@ -1,10 +1,11 @@
 // Checklist types. A checklist item says what a rule asks for and what the automatic checks found.
+import type { FormDef } from "../forms/types.js";
 import type { Finding, Profile } from "../types.js";
 
 export const CHECK_STATES = ["ok", "missing", "could_not_verify"] as const;
 export type CheckState = (typeof CHECK_STATES)[number];
 
-export const CHECK_GROUPS = ["Statewide", "Notice of claim", "Protection order", "Letter", "County", "Other"] as const;
+export const CHECK_GROUPS = ["Statewide", "Notice of claim", "Protection order", "Letter", "Official form", "County", "Other"] as const;
 export type CheckGroup = (typeof CHECK_GROUPS)[number];
 
 /** A finding with its stored id, so the checklist can point back to it. Unsaved findings use their index. */
@@ -16,6 +17,10 @@ export interface ChecklistContext {
   text_layer: boolean | null;
   ocr_confidence: number | null;
   findings: IdFinding[];
+  /** Filing text, for the official form compare. Left out, no form fields are listed. */
+  text?: string | null;
+  /** Forms to compare against. Defaults to the registry; tests pass their own. */
+  forms?: readonly FormDef[];
 }
 
 export interface ItemDef {

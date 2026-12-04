@@ -124,6 +124,16 @@ export interface FeeStatus {
   rule_ids: string[];
 }
 
+export interface OriginalInfo {
+  kind: "pdf" | "png" | "jpeg" | "tiff" | "docx" | "txt";
+  size: number;
+  /** PDF and images show in the page. Others are offered as a download. */
+  previewable: boolean;
+}
+
+/** Address of the uploaded original. Same origin, so the sign-in cookie goes with it. */
+export const originalUrl = (id: string) => `/api/filings/${encodeURIComponent(id)}/original`;
+
 export type CheckState = "ok" | "missing" | "could_not_verify";
 
 export interface ChecklistItem {
@@ -165,6 +175,8 @@ export interface FilingDetail {
   due?: Due | null;
   /** Deadline type the checks suggest, for example "sc4_jury" for a jury request. */
   due_suggestion?: string | null;
+  /** The uploaded file, when one was kept. Null for pasted text and after a purge. */
+  original?: OriginalInfo | null;
   profile: ({ title: string } & Record<string, unknown>) | null;
   triage: Triage | null;
   status: Status;

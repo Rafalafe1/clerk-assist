@@ -1,4 +1,5 @@
 // Deterministic, explainable triage. Pure function: same input, same output. No AI.
+import type { FormBlanks } from "../checks/forms/blanks.js";
 import type { Finding, Profile, Tr88 } from "../checks/types.js";
 import { daysUntil } from "../deadlines.js";
 import {
@@ -31,6 +32,8 @@ export interface TriageInput {
   dueDate?: string | null;
   /** Defaults to the court time zone. */
   timeZone?: string;
+  /** Blank fields per official form, from the form compare. */
+  formBlanks?: FormBlanks[];
 }
 
 export interface TriageReason {
@@ -53,7 +56,7 @@ function plural(n: number, one: string, many = one + "s"): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 
-function citeList(fs: Finding[], cites: Record<string, string>): string {
+function citeList(fs: { rule_ids: string[] }[], cites: Record<string, string>): string {
   const ids = [...new Set(fs.flatMap((f) => f.rule_ids))];
   const out = ids.map((id) => cites[id] ?? id);
   return out.length ? ` (${out.join("; ")})` : "";
@@ -89,6 +92,8 @@ export function scoreFiling(t: TriageInput): Triage {
   add("advice_request", adv.length, `${plural(adv.length, "advice request")} in the filing`);
   const hard = by((f) => f.behavior === "FLAG_BREVITY");
   add("hard_sentence", hard.length, `${plural(hard.length, "hard-to-follow sentence")}`);
+  for (const fb of t.formBlanks ?? [])
+    add("form_blank", fb.count, `${plural(fb.count, "blank field")} on ${fb.title}${citeList([fb], t.cites)}`);
   const days = Math.max(0, Math.floor((t.now.getTime() - Date.parse(t.receivedAt)) / DAY_MS));
   add("waiting", days, `Waiting ${plural(days, "day")}`);
 
@@ -96,7 +101,8 @@ export function scoreFiling(t: TriageInput): Triage {
   const incomplete = reasons.some((r) => !NOT_INCOMPLETE.includes(r.signal as SignalKey));
   if (t.dueDate && incomplete) {
     const left = daysUntil(t.dueDate, t.now, t.timeZone ?? COURT_TIME_ZONE);
-    const what = missing.length ? `${plural(missing.length, "item")} missing` : "items to review";
+    const blanks = (t.formBlanks ?? []).reduce((n, fb) => n + fb.count, 0);
+    const what = missing.length + blanks ? `${plural(missing.length + blanks, "item")} missing` : "items to review";
     if (left <= 0) add("due_now", 1, `${left === 0 ? "Due today" : `Past due by ${plural(-left, "day")}`} and ${what}`);
     else if (left <= DUE_SOON_DAYS) add("due_soon", 1, `Due in ${plural(left, "day")} and ${what}`);
   }

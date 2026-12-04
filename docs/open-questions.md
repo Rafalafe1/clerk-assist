@@ -45,9 +45,12 @@ How many days before a due date should an incomplete filing move up the queue, a
 ## 7. First official form for field-by-field compare
 Which official Indiana form should the field compare cover first (for example the OJA protection order petition under IC 34-26-5-3, or the small claims notice of claim)?
 
-- Status: open
+- Status: answered in part (2026-12-04). The user picked OJA form PO-0100, Petition for an Order for Protection and Request for a Hearing (Filed by Person Seeking Protection).
+- Source: https://www.in.gov/courts/iocs/publications/po-forms/ lists PO-0100 as revised 07.01.26. Page footers read "Rev. by OJA. 07/2026".
+- Built: `backend/src/checks/forms/po-0100.ts`, 17 fields, labels copied from the official PDF. Against the blank official form, all 17 read blank.
+- Still needed: a person at the client must check the field list against the form and confirm. Until then the verification note says it is unchecked.
+- Also confirm: the case number is left out because the clerk assigns it. Should a blank case number on a new petition be listed?
 - Affects: `docs/clerk-feedback-plan.md` Phase E
-- Needs: official form URL, effective date, and a verification note before any field list is added.
 
 ## 8. County-specific filing requirements
 Which counties does the client serve, and what local rules apply to filings there?
@@ -63,3 +66,10 @@ How are deadline days counted (for example the S.C. 4(C) 10-day jury request win
 - Affects: `backend/src/deadlines.ts`
 - Why it matters: Trial Rule 6 (computing time) is not in the corpus, and the start date (when the defendant received the notice of claim) is not in the filing data.
 - Current choice: the clerk enters every due date. The app shows the S.C. 4(C) text and suggests that deadline type when the checks find a jury request, but never computes a date.
+
+## 10. Weight for blank fields on an official form
+How much should each blank field on an official form (for now, PO-0100) raise a filing in the queue?
+
+- Status: open
+- Affects: `backend/src/triage/config.ts` (`form_blank`)
+- Current choice: placeholder of 8 points per blank field, capped at 40, the same as an item the checks flag as missing. Any blank moves the filing out of "No problems found by checks", so Confirm complete is not offered until the clerk reviews it.

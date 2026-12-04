@@ -6,6 +6,8 @@ import { z } from "zod";
 import { buildChecklist } from "./checks/checklist/index.js";
 import { feeStatus } from "./checks/fee.js";
 import { DEADLINE_TYPE_IDS, isIsoDate, suggestDeadlineType } from "./deadlines.js";
+import { detectKind } from "./ingest/extract.js";
+import { keepOriginal, originalHeaders, originalInfo } from "./originals.js";
 import { FLAG_FAMILY } from "./checks/index.js";
 import { AUTH_MODE, config, HOSTED, LIMITS, OCR_ENABLED, SYNC_JOBS } from "./config.js";
 import { googleIapVerifier } from "./auth/iap.js";
@@ -179,6 +181,7 @@ export function createApp({
       now: now(),
       cites,
       dueDate: f.due?.date ?? null,
+      formBlanks: f.form_blanks,
     });
   }
 
@@ -216,6 +219,8 @@ export function createApp({
       envelope,
       meta: fields.title ? { title: fields.title } : {},
     });
+    const kind = file ? detectKind(file.buffer, file.originalname) : null;
+    if (file && keepOriginal(kind)) store.saveOriginal(id, kind, file.buffer);
     jobs.enqueue(id, {
       source: file ? { kind: "file", buf: file.buffer, name: source_name ?? "upload" } : { kind: "text", text: fields.text ?? "" },
       filer_type: fields.filer_type,
@@ -277,7 +282,7 @@ export function createApp({
     // After a purge the finding notes are gone, so the checklist could read a missing item as ok. Leave it out.
     const checklist =
       f.job_state === "ready" && f.profile && !f.purged_at
-        ? buildChecklist({ profile: f.profile, format: f.format, text_layer: f.text_layer, ocr_confidence: f.ocr_confidence, findings })
+        ? buildChecklist({ profile: f.profile, format: f.format, text_layer: f.text_layer, ocr_confidence: f.ocr_confidence, findings, text: f.english_text })
         : null;
     res.json({
       id: f.id,
@@ -306,6 +311,7 @@ export function createApp({
       fee: feeStatus(f.envelope, f.method),
       due: f.due,
       due_suggestion: suggestDeadlineType(findings),
+      original: ((o) => (o ? originalInfo(o.kind, o.size) : null))(store.originalInfo(f.id)),
       profile: f.profile,
       triage: currentTriage(f),
       status: f.status,
@@ -351,6 +357,18 @@ export function createApp({
     store.setStatus(f.id, body.status, actor, note);
     log("status_change", { id: f.id, to: body.status });
     res.json({ id: f.id, status: body.status, events: store.events(f.id) });
+  });
+
+  // The uploaded original, shown next to the text. Never logged; only the id and size are.
+  app.get("/api/filings/:id/original", (req, res) => {
+    const f = store.getFiling(req.params.id);
+    if (!f) throw new HttpError(404, "not_found");
+    if (f.purged_at) throw new HttpError(409, "text_purged", "The original file was deleted under the retention policy.");
+    const o = store.getOriginal(f.id);
+    if (!o) throw new HttpError(404, "no_original", "No original file was kept for this filing.");
+    res.set(originalHeaders(o.kind, o.size, f.source_name ?? `filing.${o.kind}`));
+    log("original_served", { id: f.id, bytes: o.size });
+    res.end(o.bytes);
   });
 
   // The clerk sets or clears a due date. Triage uses it only to raise an incomplete filing.

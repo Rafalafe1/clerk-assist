@@ -14,7 +14,8 @@ export type SignalKey =
   | "hard_sentence"
   | "waiting"
   | "due_soon"
-  | "due_now";
+  | "due_now"
+  | "form_blank";
 
 export interface Weight {
   points: number;
@@ -37,6 +38,8 @@ export const WEIGHTS: Record<SignalKey, Weight> = {
   // TODO(open-questions #6): placeholder values until the client confirms the window and weight.
   due_soon: { points: 15, cap: 15 }, // incomplete, due within DUE_SOON_DAYS
   due_now: { points: 25, cap: 25 }, // incomplete, due today or past due
+  // TODO(open-questions #10): placeholder, same as missing_info, until the client confirms.
+  form_blank: { points: 8, cap: 40 }, // per blank field on an official form
 };
 
 /** An incomplete filing due within this many days gets due_soon points. TODO(open-questions #6). */

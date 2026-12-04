@@ -1,4 +1,5 @@
 // Builds the per-filing checklist from the checker's profile and findings. Pure; adds no new checks.
+import { compareForm, formsFor } from "../forms/index.js";
 import { LOW_OCR_CONFIDENCE } from "../../triage/config.js";
 import { COMMON_ITEMS } from "./common.js";
 import { countyCode, countyItems } from "./county.js";
@@ -41,6 +42,8 @@ export function buildChecklist(ctx: ChecklistContext): ChecklistItem[] {
     return { ...base, rule_ids: rules, state: "ok", reason: null };
   });
 
+  items.push(...formItems(ctx, low));
+
   // Anything the checks raised that no item covers still shows, so the checklist never hides a problem.
   for (const f of open) {
     if (covered.has(f.id) || !f.rule_ids.length) continue;
@@ -55,6 +58,40 @@ export function buildChecklist(ctx: ChecklistContext): ChecklistItem[] {
     });
   }
   return items;
+}
+
+const FIELD_TO_CHECK = { filled: "ok", blank: "missing", could_not_verify: "could_not_verify" } as const;
+
+/** One item per field of each official form that applies. When none of the form is in the text, one item says so. */
+function formItems(ctx: ChecklistContext, low: boolean): ChecklistItem[] {
+  if (!ctx.text) return [];
+  return formsFor(ctx.profile, ctx.forms).flatMap((form): ChecklistItem[] => {
+    const results = compareForm(ctx.text!, form, ctx.profile);
+    if (results.every((r) => r.state === "could_not_verify"))
+      return [
+        {
+          id: `form_${form.id}`,
+          group: "Official form",
+          label: `${form.title}: fields`,
+          rule_ids: form.rule_ids,
+          state: "could_not_verify",
+          finding_ids: [],
+          reason: "The form's printed labels were not found in the text, so its fields could not be compared. Check the original.",
+        },
+      ];
+    return results.map((r): ChecklistItem => {
+      const lowScan = low && r.state === "filled";
+      return {
+        id: `form_${form.id}_${r.id}`,
+        group: "Official form",
+        label: `${form.title}: ${r.label}`,
+        rule_ids: form.rule_ids,
+        state: lowScan ? "could_not_verify" : FIELD_TO_CHECK[r.state],
+        finding_ids: [],
+        reason: lowScan ? "The text came from a scan with low or no OCR confidence. Check the original." : r.reason,
+      };
+    });
+  });
 }
 
 /** Convenience for tests and the eval: give raw checker findings stable ids. */
