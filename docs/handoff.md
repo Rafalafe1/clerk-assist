@@ -1,5 +1,7 @@
 # Handoff: deploy Clerk Assist to Google Cloud Run
 
+> Historical note (Dec 1, 2026): Vercel is back as a public, synthetic-only demo, and production moves to Cloud Run behind Google IAP. See `docs/deploy.md`.
+
 For: Codex. From: Claude Code session, Nov 16, 2026.
 
 ## Read first
@@ -67,7 +69,7 @@ Checks at handoff:
 - **OCR is off on purpose.** tesseract.js would download language data from an outside server, which is an external call the owner has not approved. Scanned files end with `ocr_unavailable`. A bug where scanned pages were still rendered before that check (which pinned the CPU in the container) is fixed and tested in `ocr-off.test.ts`.
 - **One instance.** Data is in memory. More than one instance means split queues. Data resets on every deploy and after idle shutdown.
 - **npm 12** blocks install scripts unless allow-listed. The Dockerfile's `node:24-slim` ships npm 11, and `--ignore-scripts` makes this moot either way.
-- **Vercel was dropped.** Vercel Services routed every request to the backend, and later builds failed in Vercel's install step. `vercel.json` and `api/` were removed. The Vercel project is still connected to the repo, so each push may trigger a failed Vercel build until the owner disconnects it.
+- **Vercel was dropped.** Vercel Services routed every request to the backend, and later builds failed in Vercel's install step. `vercel.json` and `api/` were later restored as a static site plus one `/api` function for the public demo (see `docs/deploy.md`).
 
 ## Open decisions for the owner (don't decide these yourself)
 - **Login before real data.** PLAN.md requires access control before shared use. The open link is a recorded deviation for this synthetic-only test (`docs/deploy.md`). Options on Cloud Run: drop `--allow-unauthenticated` and grant `roles/run.invoker` to named Google accounts, or put Identity-Aware Proxy in front.

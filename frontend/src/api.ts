@@ -61,10 +61,18 @@ export interface Summary {
   next_id: string | null;
 }
 
+export interface Me {
+  email: string;
+  role: "admin" | "clerk";
+  /** "off" is the anonymous public demo: no sign-in, the clerk types a name. */
+  auth_mode: "iap" | "dev" | "off";
+}
+
 export interface Health {
   ok: boolean;
   hosted?: boolean;
   ocr?: boolean;
+  max_upload_bytes?: number;
 }
 
 export interface Finding {
@@ -104,9 +112,51 @@ export interface EventRow {
   note: string | null;
 }
 
+export interface Due {
+  date: string;
+  type: string;
+}
+
+export interface FeeStatus {
+  state: "paid" | "waived" | "not_required" | "not_paid" | "unknown";
+  label: string;
+  tr88_ground: boolean;
+  rule_ids: string[];
+}
+
+export interface OriginalInfo {
+  kind: "pdf" | "png" | "jpeg" | "tiff" | "docx" | "txt";
+  size: number;
+  /** PDF and images show in the page. Others are offered as a download. */
+  previewable: boolean;
+}
+
+/** Address of the uploaded original. Same origin, so the sign-in cookie goes with it. */
+export const originalUrl = (id: string) => `/api/filings/${encodeURIComponent(id)}/original`;
+
+export type CheckState = "ok" | "missing" | "could_not_verify";
+
+export interface ChecklistItem {
+  id: string;
+  group: string;
+  label: string;
+  rule_ids: string[];
+  state: CheckState;
+  finding_ids: number[];
+  reason: string | null;
+}
+
 export interface FilingDetail {
   id: string;
-  meta: { title: string; source_name: string | null; filer_type: string | null; method: string | null; received_at: string; case_type_label?: string };
+  meta: {
+    title: string;
+    source_name: string | null;
+    filer_type: string | null;
+    method: string | null;
+    received_at: string;
+    case_type_label?: string;
+    envelope?: Record<string, unknown>;
+  };
   original_text: string | null;
   english_text: string | null;
   language: string | null;
@@ -117,8 +167,17 @@ export interface FilingDetail {
   ocr_confidence: number | null;
   segments: Segment[];
   findings: Finding[];
+  /** Null while checking, or after the text is purged. */
+  checklist?: ChecklistItem[] | null;
+  format?: Record<string, unknown> | null;
   tr88: { reject: boolean; reason: string } | null;
-  profile: { title: string } | null;
+  fee?: FeeStatus;
+  due?: Due | null;
+  /** Deadline type the checks suggest, for example "sc4_jury" for a jury request. */
+  due_suggestion?: string | null;
+  /** The uploaded file, when one was kept. Null for pasted text and after a purge. */
+  original?: OriginalInfo | null;
+  profile: ({ title: string } & Record<string, unknown>) | null;
   triage: Triage | null;
   status: Status;
   job_state: JobState;
@@ -160,6 +219,7 @@ const httpApi = {
   },
   summary: () => call<Summary>("/api/summary"),
   health: () => call<Health>("/api/health"),
+  me: () => call<Me>("/api/me"),
   filing: (id: string) => call<FilingDetail>(`/api/filings/${encodeURIComponent(id)}`),
   rules: () => call<Rule[]>("/api/rules"),
   upload: (form: FormData) => call<{ id: string; job_state: JobState }>("/api/filings", { method: "POST", body: form }),
@@ -172,7 +232,19 @@ const httpApi = {
     call<{ status: Status; events: EventRow[] }>(`/api/filings/${encodeURIComponent(id)}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status, actor, note: note || undefined }),
+      body: JSON.stringify({ status, actor: actor || undefined, note: note || undefined }),
+    }),
+  setDue: (id: string, date: string | null, type: string, actor: string) =>
+    call<{ due: Due | null; triage: Triage | null; events: EventRow[] }>(`/api/filings/${encodeURIComponent(id)}/due`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ date, type, actor: actor || undefined }),
+    }),
+  confirmComplete: (id: string, actor: string, note: string) =>
+    call<{ status: Status; events: EventRow[] }>(`/api/filings/${encodeURIComponent(id)}/confirm-complete`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ actor: actor || undefined, note: note || undefined }),
     }),
   recheck: (id: string) => call<{ id: string }>(`/api/filings/${encodeURIComponent(id)}/recheck?ai=off`, { method: "POST" }),
 };

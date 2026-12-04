@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ApiError, api, type FilingDetail, type Status } from "./api";
 import { BAND_LABEL, STATUS_LABEL } from "./labels";
+import { signedIn, useMe } from "./me";
 import { ACTOR_KEY } from "./storage";
 
 function readActor(): string {
@@ -19,7 +20,11 @@ function saveActor(v: string) {
   }
 }
 
-const LABEL: Partial<Record<Status, string>> = {
+/** A decision is a status change, or confirming that a filing with no problems found is complete. */
+type Choice = Status | "confirm_complete";
+
+const LABEL: Partial<Record<Choice, string>> = {
+  confirm_complete: "Confirm complete",
   in_review: "In review",
   processed: "Processed",
   returned_for_correction: "Return for correction",
@@ -28,26 +33,31 @@ const LABEL: Partial<Record<Status, string>> = {
 
 /** Sticky bar: what this filing is, where it stands, and the clerk's decision. Click a decision, then confirm. */
 export function DecisionBar({ f, onChange }: { f: FilingDetail; onChange: () => Promise<void> }) {
-  const [pending, setPending] = useState<Status | null>(null);
+  const [pending, setPending] = useState<Choice | null>(null);
   const [actor, setActor] = useState(readActor);
+  const me = useMe();
+  const named = signedIn(me);
   const [note, setNote] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const ready = f.job_state === "ready";
-  const options: Status[] = ["in_review", "processed", "returned_for_correction"];
+  const canConfirm = f.triage?.band === "complete" && (f.status === "new" || f.status === "in_review");
+  const options: Choice[] = [...(canConfirm ? (["confirm_complete"] as const) : []), "in_review", "processed", "returned_for_correction"];
   if (f.tr88?.reject) options.push("rejected");
 
   async function confirm() {
     if (!pending) return;
-    if (!actor.trim()) {
+    if (!named && !actor.trim()) {
       setMsg("Enter your name first. It goes in the audit log.");
       return;
     }
     setBusy(true);
     setMsg(null);
     try {
-      saveActor(actor.trim());
-      await api.setStatus(f.id, pending, actor.trim(), note.trim());
+      if (!named) saveActor(actor.trim());
+      const who = named ? "" : actor.trim();
+      if (pending === "confirm_complete") await api.confirmComplete(f.id, who, note.trim());
+      else await api.setStatus(f.id, pending, who, note.trim());
       setNote("");
       setPending(null);
       await onChange();
@@ -79,7 +89,7 @@ export function DecisionBar({ f, onChange }: { f: FilingDetail; onChange: () => 
               type="button"
               aria-pressed={pending === s}
               disabled={busy || f.status === s}
-              className={s === "rejected" ? "danger" : "secondary"}
+              className={s === "rejected" ? "danger" : s === "confirm_complete" ? undefined : "secondary"}
               onClick={() => {
                 setPending(pending === s ? null : s);
                 setMsg(null);
@@ -99,16 +109,22 @@ export function DecisionBar({ f, onChange }: { f: FilingDetail; onChange: () => 
             void confirm();
           }}
         >
-          <label>
-            Your name
-            <input value={actor} onChange={(e) => setActor(e.target.value)} autoComplete="name" maxLength={80} required />
-          </label>
+          {named ? (
+            <p className="small muted">
+              Recorded in the audit log as <strong>{me.email}</strong>.
+            </p>
+          ) : (
+            <label>
+              Your name
+              <input value={actor} onChange={(e) => setActor(e.target.value)} autoComplete="name" maxLength={80} required />
+            </label>
+          )}
           <label className="grow">
             Note {pending === "returned_for_correction" ? "(say what is missing)" : "(optional)"}
             <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={2000} autoFocus />
           </label>
           <button type="submit" disabled={busy} className={pending === "rejected" ? "danger" : undefined}>
-            Confirm: {STATUS_LABEL[pending]}
+            {pending === "confirm_complete" ? "Confirm complete and mark processed" : `Confirm: ${STATUS_LABEL[pending]}`}
           </button>
           <button type="button" className="link" onClick={() => setPending(null)}>
             Cancel

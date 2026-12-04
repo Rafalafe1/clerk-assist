@@ -3,6 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import Database from "better-sqlite3";
 import type { Envelope, Finding, Profile, Tr88 } from "./checks/types.js";
+import type { FormBlanks } from "./checks/forms/blanks.js";
+import type { FileKind } from "./ingest/extract.js";
 import type { Triage } from "./triage/score.js";
 
 export const STATUSES = ["new", "in_review", "processed", "returned_for_correction", "rejected"] as const;
@@ -40,7 +42,10 @@ CREATE TABLE IF NOT EXISTS filings (
   profile_json TEXT,
   processed_at TEXT,
   content_hash TEXT,
-  purged_at TEXT
+  purged_at TEXT,
+  due_date TEXT,
+  due_type TEXT,
+  form_blanks_json TEXT
 );
 CREATE TABLE IF NOT EXISTS segments (
   filing_id TEXT NOT NULL,
@@ -52,6 +57,12 @@ CREATE TABLE IF NOT EXISTS segments (
   lang TEXT,
   translated INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (filing_id, idx)
+);
+CREATE TABLE IF NOT EXISTS originals (
+  filing_id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  bytes BLOB NOT NULL
 );
 CREATE TABLE IF NOT EXISTS findings (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -126,6 +137,8 @@ export interface ProcessResult {
   tr88: Tr88;
   profile: Profile;
   triage: Triage;
+  /** Blank-field counts per official form. Older results have none. */
+  form_blanks?: FormBlanks[];
   content_hash: string;
 }
 
@@ -156,6 +169,9 @@ export interface FilingRow {
   processed_at: string | null;
   content_hash: string | null;
   purged_at: string | null;
+  due: { date: string; type: string } | null;
+  /** Blank-field counts per official form. Counts only, kept after a purge. */
+  form_blanks: FormBlanks[];
 }
 
 export interface EventRow {
@@ -212,6 +228,8 @@ function toRow(r: Raw): FilingRow {
     processed_at: (r.processed_at as string | null) ?? null,
     content_hash: (r.content_hash as string | null) ?? null,
     purged_at: (r.purged_at as string | null) ?? null,
+    form_blanks: typeof r.form_blanks_json === "string" ? (JSON.parse(r.form_blanks_json) as FormBlanks[]) : [],
+    due: typeof r.due_date === "string" ? { date: r.due_date, type: (r.due_type as string | null) ?? "clerk" } : null,
   };
 }
 
@@ -223,6 +241,25 @@ export class Store {
     this.db = new Database(file);
     this.db.pragma("journal_mode = WAL");
     this.db.exec(SCHEMA);
+    this.migrate();
+  }
+
+  /** Adds columns that older databases lack. */
+  private migrate(): void {
+    const cols = new Set((this.db.prepare("PRAGMA table_info(filings)").all() as { name: string }[]).map((c) => c.name));
+    if (!cols.has("due_date")) this.db.exec("ALTER TABLE filings ADD COLUMN due_date TEXT");
+    if (!cols.has("due_type")) this.db.exec("ALTER TABLE filings ADD COLUMN due_type TEXT");
+    if (!cols.has("form_blanks_json")) this.db.exec("ALTER TABLE filings ADD COLUMN form_blanks_json TEXT");
+  }
+
+  /** Set or clear the clerk's due date. The audit note holds only the date and type, never filing text. */
+  setDue(id: string, due: { date: string; type: string } | null, actor: string): void {
+    const tx = this.db.transaction(() => {
+      const ok = this.db.prepare("UPDATE filings SET due_date = ?, due_type = ? WHERE id = ?").run(due?.date ?? null, due?.type ?? null, id);
+      if (!ok.changes) throw new Error("not_found");
+      this.addEvent(id, actor, due ? "due_date_set" : "due_date_cleared", null, null, due ? `${due.date} (${due.type})` : null);
+    });
+    tx();
   }
 
   close(): void {
@@ -254,7 +291,8 @@ export class Store {
              language_confidence=@language_confidence, translated=@translated, translation_status=@translation_status,
              text_layer=@text_layer, ocr_confidence=@ocr_confidence, format_json=@format_json, job_state='ready', error=NULL,
              triage_score=@triage_score, triage_band=@triage_band, triage_pin=@triage_pin, triage_reasons_json=@triage_reasons_json,
-             tr88_json=@tr88_json, profile_json=@profile_json, processed_at=@at, content_hash=@content_hash
+             tr88_json=@tr88_json, profile_json=@profile_json, processed_at=@at, content_hash=@content_hash,
+             form_blanks_json=@form_blanks_json
            WHERE id=@id`,
         )
         .run({
@@ -276,6 +314,7 @@ export class Store {
           tr88_json: JSON.stringify(r.tr88),
           profile_json: JSON.stringify(r.profile),
           content_hash: r.content_hash,
+          form_blanks_json: JSON.stringify(r.form_blanks ?? []),
         });
       this.db.prepare("DELETE FROM findings WHERE filing_id = ?").run(id);
       this.db.prepare("DELETE FROM segments WHERE filing_id = ?").run(id);
@@ -325,6 +364,19 @@ export class Store {
     }));
   }
 
+  /** Keep the uploaded file so the clerk can see it next to the text. Purged with the text. */
+  saveOriginal(id: string, kind: FileKind, bytes: Buffer): void {
+    this.db.prepare("INSERT OR REPLACE INTO originals (filing_id, kind, size, bytes) VALUES (?,?,?,?)").run(id, kind, bytes.length, bytes);
+  }
+
+  originalInfo(id: string): { kind: FileKind; size: number } | null {
+    return (this.db.prepare("SELECT kind, size FROM originals WHERE filing_id = ?").get(id) as { kind: FileKind; size: number } | undefined) ?? null;
+  }
+
+  getOriginal(id: string): { kind: FileKind; size: number; bytes: Buffer } | null {
+    return (this.db.prepare("SELECT kind, size, bytes FROM originals WHERE filing_id = ?").get(id) as { kind: FileKind; size: number; bytes: Buffer } | undefined) ?? null;
+  }
+
   segments(id: string): Segment[] {
     const rows = this.db.prepare("SELECT * FROM segments WHERE filing_id = ? ORDER BY idx").all(id) as Raw[];
     return rows.map((r) => ({
@@ -348,12 +400,12 @@ export class Store {
       .run(id, new Date().toISOString(), actor, action, from, to, note);
   }
 
-  setStatus(id: string, to: Status, actor: string, note: string | null): void {
+  setStatus(id: string, to: Status, actor: string, note: string | null, action = "status_change"): void {
     const tx = this.db.transaction(() => {
       const cur = this.db.prepare("SELECT status FROM filings WHERE id = ?").get(id) as { status: string } | undefined;
       if (!cur) throw new Error("not_found");
       this.db.prepare("UPDATE filings SET status = ? WHERE id = ?").run(to, id);
-      this.addEvent(id, actor, "status_change", cur.status, to, note);
+      this.addEvent(id, actor, action, cur.status, to, note);
     });
     tx();
   }
@@ -369,6 +421,7 @@ export class Store {
         this.db
           .prepare("UPDATE filings SET original_text = NULL, english_text = NULL, purged_at = ? WHERE id = ?")
           .run(now.toISOString(), id);
+        this.db.prepare("DELETE FROM originals WHERE filing_id = ?").run(id);
         this.db
           .prepare("UPDATE findings SET clerk_note = NULL, share_note = NULL, question = NULL, extra_json = NULL WHERE filing_id = ?")
           .run(id);

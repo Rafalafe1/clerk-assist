@@ -20,7 +20,7 @@ const FEES: [string, string][] = [
   ["not_required", "No fee required"],
 ];
 
-export function Upload({ hosted = false }: { hosted?: boolean }) {
+export function Upload({ hosted = false, maxUploadBytes }: { hosted?: boolean; maxUploadBytes: number }) {
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -28,6 +28,10 @@ export function Upload({ hosted = false }: { hosted?: boolean }) {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
     const file = form.get("file");
+    if (file instanceof File && file.size > maxUploadBytes) {
+      setMsg(`Files must be ${maxUploadBytes / 1024 / 1024} MB or smaller.`);
+      return;
+    }
     if (file instanceof File && file.size === 0) form.delete("file");
     if (!form.get("file") && !String(form.get("text") ?? "").trim()) {
       setMsg("Choose a file or paste the filing text.");
@@ -51,6 +55,10 @@ export function Upload({ hosted = false }: { hosted?: boolean }) {
     const file = new FormData(e.currentTarget).get("batch");
     if (!(file instanceof File) || !file.size) {
       setMsg("Choose a JSONL file.");
+      return;
+    }
+    if (file.size > maxUploadBytes) {
+      setMsg(`Files must be ${maxUploadBytes / 1024 / 1024} MB or smaller.`);
       return;
     }
     setBusy(true);
@@ -88,7 +96,7 @@ export function Upload({ hosted = false }: { hosted?: boolean }) {
       {hosted ? (
         <div className="hosted-note" role="note">
           <strong>Shared test site.</strong> Upload synthetic test filings only. Do not upload real filings or personal information. Uploads are
-          kept in memory and disappear when the site restarts. Scanned PDFs and images cannot be read here because OCR is off on this site;
+          temporary and may differ between requests or users. Scanned PDFs and images cannot be read here because OCR is off on this site;
           use text, Word, or PDFs with a text layer.
         </div>
       ) : (
@@ -96,7 +104,7 @@ export function Upload({ hosted = false }: { hosted?: boolean }) {
       )}
       <form onSubmit={(e) => void submitOne(e)} className="card">
         <label>
-          File (PDF, image, DOCX, or TXT, up to 10 MB)
+          File (PDF, image, DOCX, or TXT, up to {maxUploadBytes / 1024 / 1024} MB)
           <input type="file" name="file" accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,.docx,.txt" />
         </label>
         <label>

@@ -3,8 +3,17 @@ import path from "node:path";
 import express, { type NextFunction, type Request, type Response } from "express";
 import multer from "multer";
 import { z } from "zod";
+import { buildChecklist } from "./checks/checklist/index.js";
+import { feeStatus } from "./checks/fee.js";
+import { DEADLINE_TYPE_IDS, isIsoDate, suggestDeadlineType } from "./deadlines.js";
+import { detectKind } from "./ingest/extract.js";
+import { keepOriginal, originalHeaders, originalInfo } from "./originals.js";
 import { FLAG_FAMILY } from "./checks/index.js";
-import { config, HOSTED, LIMITS, OCR_ENABLED, SYNC_JOBS } from "./config.js";
+import { AUTH_MODE, config, HOSTED, LIMITS, OCR_ENABLED, SYNC_JOBS } from "./config.js";
+import { googleIapVerifier } from "./auth/iap.js";
+import { authenticate, currentUser, type AuthOptions } from "./auth/middleware.js";
+import { parseAdmins } from "./auth/user.js";
+import { rateLimiters, securityHeaders, type RateLimits } from "./security.js";
 import type { Jobs } from "./jobs.js";
 import { addBatch, newId } from "./batch.js";
 import { log } from "./log.js";
@@ -22,6 +31,18 @@ export interface AppDeps {
   now?: () => Date;
   /** Finish checks before responding to an upload. On for the hosted site, where work after the response may be cut off. */
   syncJobs?: boolean;
+  /** Sign-in settings. Defaults come from config (AUTH_MODE, IAP_AUDIENCE, ADMIN_EMAILS). */
+  auth?: AuthOptions;
+  limits?: RateLimits;
+}
+
+export function defaultAuth(): AuthOptions {
+  return {
+    mode: AUTH_MODE,
+    admins: parseAdmins(config.ADMIN_EMAILS),
+    devEmail: config.DEV_USER_EMAIL,
+    verifyIap: config.IAP_AUDIENCE ? googleIapVerifier(config.IAP_AUDIENCE) : undefined,
+  };
 }
 
 // Same vocabulary as the seed filings, which checker.js reads.
@@ -43,8 +64,24 @@ const UploadFields = z.object({
 const PatchBody = z.object({
   status: z.enum(STATUSES),
   note: z.string().max(2000).optional(),
-  actor: z.string().trim().min(1).max(80),
+  // Only used on the anonymous public demo. Signed-in users are recorded by their sign-in email.
+  actor: z.string().trim().min(1).max(80).optional(),
 });
+
+const DueBody = z.object({
+  // null clears the due date.
+  date: z.string().refine(isIsoDate, "must be a real date written YYYY-MM-DD").nullable(),
+  type: z.enum(DEADLINE_TYPE_IDS).default("clerk"),
+  actor: z.string().trim().min(1).max(80).optional(),
+});
+
+const ConfirmBody = z.object({
+  note: z.string().max(2000).optional(),
+  actor: z.string().trim().min(1).max(80).optional(),
+});
+
+/** Statuses a filing can be confirmed complete from: still waiting on the clerk. */
+const CONFIRMABLE = ["new", "in_review"];
 
 const QueueQuery = z.object({
   // "open" means still waiting on the clerk: new or in review.
@@ -84,7 +121,14 @@ class HttpError extends Error {
   }
 }
 
-export function createApp({ store, jobs, now = () => new Date(), syncJobs = SYNC_JOBS }: AppDeps) {
+export function createApp({
+  store,
+  jobs,
+  now = () => new Date(),
+  syncJobs = SYNC_JOBS,
+  auth = defaultAuth(),
+  limits = { perMinute: config.RATE_LIMIT_PER_MIN, writesPerMinute: config.RATE_LIMIT_WRITES_PER_MIN },
+}: AppDeps) {
   const app = express();
   const upload = multer({
     storage: multer.memoryStorage(),
@@ -97,17 +141,28 @@ export function createApp({ store, jobs, now = () => new Date(), syncJobs = SYNC
   });
 
   app.disable("x-powered-by");
+  // Cloud Run sits behind one Google front end hop.
+  if (HOSTED) app.set("trust proxy", 1);
+  app.use(securityHeaders());
   app.use((req, res, next) => {
     if (req.headers.origin === config.CORS_ORIGIN) {
       res.setHeader("Access-Control-Allow-Origin", config.CORS_ORIGIN);
       res.setHeader("Vary", "Origin");
       res.setHeader("Access-Control-Allow-Methods", "GET,POST,PATCH,OPTIONS");
-      res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+      res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-Dev-User");
     }
     if (req.method === "OPTIONS") return void res.sendStatus(204);
     next();
   });
   app.use(express.json({ limit: "1mb" }));
+
+  // Health stays open so Cloud Run can probe the container. Everything else under /api needs a user.
+  app.get("/api/health", (_req, res) => {
+    res.json({ ok: true, ai: false, translation: false, hosted: HOSTED, ocr: OCR_ENABLED, max_upload_bytes: LIMITS.maxFileBytes });
+  });
+  const limit = rateLimiters(limits);
+  app.use("/api", authenticate(auth), limit.general);
+  app.use("/api", (req, res, next) => (req.method === "GET" ? next() : limit.writes(req, res, next)));
 
   const cites = ruleCites();
 
@@ -125,6 +180,8 @@ export function createApp({ store, jobs, now = () => new Date(), syncJobs = SYNC
       receivedAt: f.received_at,
       now: now(),
       cites,
+      dueDate: f.due?.date ?? null,
+      formBlanks: f.form_blanks,
     });
   }
 
@@ -133,8 +190,9 @@ export function createApp({ store, jobs, now = () => new Date(), syncJobs = SYNC
     return t || f.profile?.title || f.source_name || f.id;
   }
 
-  app.get("/api/health", (_req, res) => {
-    res.json({ ok: true, ai: false, translation: false, hosted: HOSTED, ocr: OCR_ENABLED });
+  app.get("/api/me", (_req, res) => {
+    const u = currentUser(res);
+    res.json({ email: u.email, role: u.role, auth_mode: auth.mode });
   });
 
   app.get("/api/rules", (_req, res) => {
@@ -161,6 +219,8 @@ export function createApp({ store, jobs, now = () => new Date(), syncJobs = SYNC
       envelope,
       meta: fields.title ? { title: fields.title } : {},
     });
+    const kind = file ? detectKind(file.buffer, file.originalname) : null;
+    if (file && keepOriginal(kind)) store.saveOriginal(id, kind, file.buffer);
     jobs.enqueue(id, {
       source: file ? { kind: "file", buf: file.buffer, name: source_name ?? "upload" } : { kind: "text", text: fields.text ?? "" },
       filer_type: fields.filer_type,
@@ -218,6 +278,12 @@ export function createApp({ store, jobs, now = () => new Date(), syncJobs = SYNC
   app.get("/api/filings/:id", (req, res) => {
     const f = store.getFiling(req.params.id);
     if (!f) throw new HttpError(404, "not_found");
+    const findings = store.findings(f.id);
+    // After a purge the finding notes are gone, so the checklist could read a missing item as ok. Leave it out.
+    const checklist =
+      f.job_state === "ready" && f.profile && !f.purged_at
+        ? buildChecklist({ profile: f.profile, format: f.format, text_layer: f.text_layer, ocr_confidence: f.ocr_confidence, findings, text: f.english_text })
+        : null;
     res.json({
       id: f.id,
       meta: {
@@ -239,8 +305,13 @@ export function createApp({ store, jobs, now = () => new Date(), syncJobs = SYNC
       ocr_confidence: f.ocr_confidence,
       format: f.format,
       segments: store.segments(f.id),
-      findings: store.findings(f.id),
+      findings,
+      checklist,
       tr88: f.tr88,
+      fee: feeStatus(f.envelope, f.method),
+      due: f.due,
+      due_suggestion: suggestDeadlineType(findings),
+      original: ((o) => (o ? originalInfo(o.kind, o.size) : null))(store.originalInfo(f.id)),
       profile: f.profile,
       triage: currentTriage(f),
       status: f.status,
@@ -258,7 +329,7 @@ export function createApp({ store, jobs, now = () => new Date(), syncJobs = SYNC
     if (!f) throw new HttpError(404, "not_found");
     if (f.original_text == null) throw new HttpError(409, "text_purged", "The text was deleted under the retention policy.");
     store.setJobState(f.id, "queued");
-    store.addEvent(f.id, "system", "recheck", null, null, null);
+    store.addEvent(f.id, auth.mode === "off" ? "system" : currentUser(res).email, "recheck", null, null, null);
     jobs.enqueue(f.id, {
       source: { kind: "text", text: f.original_text, format: f.format as never, text_layer: f.text_layer !== false },
       filer_type: f.filer_type ?? "self_represented",
@@ -282,9 +353,50 @@ export function createApp({ store, jobs, now = () => new Date(), syncJobs = SYNC
       if (!hasFlag && !note)
         throw new HttpError(409, "return_needs_reason", "Add a note, or there must be at least one missing-information finding (TR 88(A)(3)).");
     }
-    store.setStatus(f.id, body.status, body.actor, note);
+    const actor = auth.mode === "off" ? (body.actor ?? "Demo user") : currentUser(res).email;
+    store.setStatus(f.id, body.status, actor, note);
     log("status_change", { id: f.id, to: body.status });
     res.json({ id: f.id, status: body.status, events: store.events(f.id) });
+  });
+
+  // The uploaded original, shown next to the text. Never logged; only the id and size are.
+  app.get("/api/filings/:id/original", (req, res) => {
+    const f = store.getFiling(req.params.id);
+    if (!f) throw new HttpError(404, "not_found");
+    if (f.purged_at) throw new HttpError(409, "text_purged", "The original file was deleted under the retention policy.");
+    const o = store.getOriginal(f.id);
+    if (!o) throw new HttpError(404, "no_original", "No original file was kept for this filing.");
+    res.set(originalHeaders(o.kind, o.size, f.source_name ?? `filing.${o.kind}`));
+    log("original_served", { id: f.id, bytes: o.size });
+    res.end(o.bytes);
+  });
+
+  // The clerk sets or clears a due date. Triage uses it only to raise an incomplete filing.
+  app.post("/api/filings/:id/due", (req, res) => {
+    const body = DueBody.parse(req.body ?? {});
+    const f = store.getFiling(req.params.id);
+    if (!f) throw new HttpError(404, "not_found");
+    const actor = auth.mode === "off" ? (body.actor ?? "Demo user") : currentUser(res).email;
+    const due = body.date ? { date: body.date, type: body.type } : null;
+    store.setDue(f.id, due, actor);
+    log(due ? "due_date_set" : "due_date_cleared", { id: f.id });
+    const updated = store.getFiling(f.id)!;
+    res.json({ id: f.id, due: updated.due, triage: currentTriage(updated), events: store.events(f.id) });
+  });
+
+  // The clerk confirms that a filing with no problems found by checks is complete. Moves it to processed; never rejects.
+  app.post("/api/filings/:id/confirm-complete", (req, res) => {
+    const body = ConfirmBody.parse(req.body ?? {});
+    const f = store.getFiling(req.params.id);
+    if (!f) throw new HttpError(404, "not_found");
+    if (f.job_state !== "ready") throw new HttpError(409, "not_ready", "The checks have not finished.");
+    if (currentTriage(f)?.band !== "complete")
+      throw new HttpError(409, "problems_found", "The checks found items to review. Use Processed or Return for correction instead.");
+    if (!CONFIRMABLE.includes(f.status)) throw new HttpError(409, "already_decided", "This filing already has a decision.");
+    const actor = auth.mode === "off" ? (body.actor ?? "Demo user") : currentUser(res).email;
+    store.setStatus(f.id, "processed", actor, body.note?.trim() || null, "confirm_complete");
+    log("confirm_complete", { id: f.id });
+    res.json({ id: f.id, status: "processed", events: store.events(f.id) });
   });
 
   app.use("/api", (_req, _res, next) => next(new HttpError(404, "not_found")));
@@ -296,7 +408,7 @@ export function createApp({ store, jobs, now = () => new Date(), syncJobs = SYNC
       return void res.status(400).json({ error: "invalid_input", detail: err.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ") });
     if (err instanceof multer.MulterError) {
       const status = err.code === "LIMIT_FILE_SIZE" ? 413 : 400;
-      return void res.status(status).json({ error: err.code.toLowerCase(), detail: status === 413 ? "Files must be 10 MB or smaller." : undefined });
+      return void res.status(status).json({ error: err.code.toLowerCase(), detail: status === 413 ? `Files must be ${LIMITS.maxFileBytes / 1024 / 1024} MB or smaller.` : undefined });
     }
     log("http_error", { code: "internal" });
     res.status(500).json({ error: "internal" });

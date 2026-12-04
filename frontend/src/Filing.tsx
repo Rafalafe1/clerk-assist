@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ApiError, api, type FilingDetail, type Finding, type Rule } from "./api";
+import { ApiError, api, type FeeStatus, type FilingDetail, type Finding, type Rule } from "./api";
+import { Checklist } from "./Checklist";
 import { DecisionBar } from "./DecisionBar";
+import { DueDate } from "./DueDate";
 import { DocText, spansFor } from "./DocText";
+import { OriginalFile } from "./OriginalFile";
+import { PrintView } from "./PrintView";
 import { History } from "./History";
 import { catLabel, errorLabel, formatWhen, GROUPS, langLabel, MARK, MT_BANNER } from "./labels";
 
@@ -65,12 +69,12 @@ export function Filing({ id }: { id: string }) {
           )}
         </p>
       )}
-      {f.job_state === "ready" && <Ready key={f.id} f={f} />}
+      {f.job_state === "ready" && <Ready key={f.id} f={f} onChange={load} />}
     </article>
   );
 }
 
-function Ready({ f }: { f: FilingDetail }) {
+function Ready({ f, onChange }: { f: FilingDetail; onChange: () => Promise<void> }) {
   const rules = useRules();
   const [tab, setTab] = useState<Tab>("notes");
   const [focus, setFocus] = useState<number | null>(null);
@@ -101,16 +105,25 @@ function Ready({ f }: { f: FilingDetail }) {
 
   return (
     <>
-      <div className="tabs" role="tablist" aria-label="Filing sections">
-        {tabs.map(([k, label]) => (
-          <button key={k} type="button" role="tab" id={`tab-${k}`} aria-selected={tab === k} aria-controls={`panel-${k}`} onClick={() => setTab(k)}>
-            {label}
-          </button>
-        ))}
+      {f.fee && <FeeLine fee={f.fee} rules={rules} />}
+      <DueDate key={f.due?.date ?? "none"} f={f} rules={rules} onChange={onChange} />
+      <PrintView f={f} rules={rules} numbered={numbered} />
+      <div className="tab-row">
+        <div className="tabs" role="tablist" aria-label="Filing sections">
+          {tabs.map(([k, label]) => (
+            <button key={k} type="button" role="tab" id={`tab-${k}`} aria-selected={tab === k} aria-controls={`panel-${k}`} onClick={() => setTab(k)}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <button type="button" className="secondary print-button" onClick={() => window.print()}>
+          Print
+        </button>
       </div>
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="tabpanel">
         {tab === "notes" && (
           <>
+            {f.checklist && <Checklist items={f.checklist} rules={rules} noteNumber={(id) => numbered.find((x) => x.id === id)?.n} />}
             <Verdict f={f} />
             <Findings findings={numbered} rules={rules} text={f.english_text ?? ""} onShow={f.purged ? undefined : showInText} />
           </>
@@ -119,6 +132,17 @@ function Ready({ f }: { f: FilingDetail }) {
         {tab === "history" && <History events={f.events} />}
       </div>
     </>
+  );
+}
+
+/** Fee status from the filing envelope, shown on every tab. */
+function FeeLine({ fee, rules }: { fee: FeeStatus; rules: Record<string, Rule> }) {
+  const cite = fee.rule_ids.map((id) => rules[id]?.cite ?? id).join("; ");
+  return (
+    <p className={`fee-line fee-${fee.state}${fee.tr88_ground ? " fee-ground" : ""}`} role="note">
+      <span className="small muted">Filing fee</span> <strong>{fee.label}</strong>
+      <span className="small muted"> · {cite}</span>
+    </p>
   );
 }
 
@@ -155,6 +179,7 @@ function Verdict({ f }: { f: FilingDetail }) {
 
 function TextTab({ f, numbered }: { f: FilingDetail; numbered: Numbered[] }) {
   const [view, setView] = useState<"en" | "orig">("en");
+  const [showFile, setShowFile] = useState(true);
   if (f.purged) return <p className="muted">The text was deleted under the retention policy. Status, score, and the audit log remain.</p>;
   const nonEnglish = f.segments.some((s) => s.lang && s.lang !== "eng") || (f.language != null && f.language !== "eng");
   const showBoth = f.translated;
@@ -183,26 +208,38 @@ function TextTab({ f, numbered }: { f: FilingDetail; numbered: Numbered[] }) {
           </ul>
         </details>
       )}
-      {showBoth && (
-        <div className="toggle" role="group" aria-label="Text version">
-          <button type="button" aria-pressed={view === "orig"} onClick={() => setView("orig")}>
-            Original
+      {f.original && (
+        <p>
+          <button type="button" className="secondary" aria-pressed={showFile} onClick={() => setShowFile(!showFile)}>
+            {showFile ? "Hide uploaded original" : "Show uploaded original"}
           </button>
-          <button type="button" aria-pressed={view === "en"} onClick={() => setView("en")}>
-            English
-          </button>
-        </div>
+        </p>
       )}
-      <div className={showBoth ? "pair" : undefined}>
-        {showBoth && (
-          <div className={view === "orig" ? "pane active" : "pane"}>
-            <h2 className="small">Original</h2>
-            <DocText text={f.original_text ?? ""} spans={spansFor(numbered, "orig")} label="Original filing text with highlighted notes" idPrefix="mark-orig" />
+      <div className={f.original && showFile ? "with-original" : undefined}>
+        {f.original && showFile && <OriginalFile id={f.id} info={f.original} name={f.meta.source_name} />}
+        <div>
+          {showBoth && (
+            <div className="toggle" role="group" aria-label="Text version">
+              <button type="button" aria-pressed={view === "orig"} onClick={() => setView("orig")}>
+                Original
+              </button>
+              <button type="button" aria-pressed={view === "en"} onClick={() => setView("en")}>
+                English
+              </button>
+            </div>
+          )}
+          <div className={showBoth ? "pair" : undefined}>
+            {showBoth && (
+              <div className={view === "orig" ? "pane active" : "pane"}>
+                <h2 className="small">Original</h2>
+                <DocText text={f.original_text ?? ""} spans={spansFor(numbered, "orig")} label="Original filing text with highlighted notes" idPrefix="mark-orig" />
+              </div>
+            )}
+            <div className={!showBoth || view === "en" ? "pane active" : "pane"}>
+              {showBoth && <h2 className="small">English (machine translation)</h2>}
+              <DocText text={f.english_text ?? ""} spans={spansFor(numbered, "en")} label="Filing text with highlighted notes" idPrefix="mark-en" />
+            </div>
           </div>
-        )}
-        <div className={!showBoth || view === "en" ? "pane active" : "pane"}>
-          {showBoth && <h2 className="small">English (machine translation)</h2>}
-          <DocText text={f.english_text ?? ""} spans={spansFor(numbered, "en")} label="Filing text with highlighted notes" idPrefix="mark-en" />
         </div>
       </div>
     </section>
@@ -242,7 +279,7 @@ function FindingCard({ f, rules, text, onShow }: { f: Numbered; rules: Record<st
   const rs = f.rule_ids.map((id) => rules[id]).filter((r): r is Rule => !!r);
   const located = f.start != null && f.end != null && f.end > f.start;
   return (
-    <li className="finding">
+    <li className="finding" id={`note-${f.n}`}>
       <div className="fhead">
         <span className={`badge ${MARK[f.behavior] ?? ""}`}>{f.n}</span>
         <span className="fcat">{catLabel(f.category)}</span>

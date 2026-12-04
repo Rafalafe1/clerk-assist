@@ -11,6 +11,16 @@ const Env = z.object({
   TRANSLATE_MODEL: z.string().default("claude-haiku-5-5"),
   JUDGE_MODEL: z.string().default("claude-sonnet-5-5"),
   JOB_CONCURRENCY: z.coerce.number().int().positive().default(2),
+  // Sign-in. "iap": Google Identity-Aware Proxy (production). "dev": fixed local user. "off": anonymous public demo.
+  AUTH_MODE: z.enum(["iap", "dev", "off"]).optional(),
+  // IAP audience, for example /projects/<number>/global/backendServices/<id> or /projects/<number>/apps/<project-id>.
+  IAP_AUDIENCE: z.string().optional(),
+  // Comma-separated emails allowed to change settings.
+  ADMIN_EMAILS: z.string().default(""),
+  DEV_USER_EMAIL: z.string().email().default("clerk@example.test"),
+  // Requests per minute per user (or per address when signed out).
+  RATE_LIMIT_PER_MIN: z.coerce.number().int().positive().default(300),
+  RATE_LIMIT_WRITES_PER_MIN: z.coerce.number().int().positive().default(30),
 });
 
 export const config = Env.parse(process.env);
@@ -23,8 +33,18 @@ export const HOSTED = process.env.VERCEL === "1" || process.env.HOSTED === "1";
 export const OCR_ENABLED = !HOSTED;
 export const SYNC_JOBS = HOSTED;
 
+/**
+ * Public Vercel demo (VERCEL=1). Synthetic data only. AI calls and settings writes are always off here,
+ * whatever is stored, so no API key can be set or used on the public demo.
+ */
+export const PUBLIC_DEMO = process.env.VERCEL === "1";
+
+/** Production (HOSTED, not the public demo) defaults to IAP and fails closed without IAP_AUDIENCE. */
+export const AUTH_MODE = config.AUTH_MODE ?? (PUBLIC_DEMO ? "off" : HOSTED ? "iap" : "dev");
+
 export const LIMITS = {
-  maxFileBytes: 10 * 1024 * 1024,
+  // Leave room for multipart form fields under Vercel's 4.5 MB request limit.
+  maxFileBytes: (process.env.VERCEL === "1" ? 4 : 10) * 1024 * 1024,
   maxTextChars: 200_000,
   allowedExtensions: [".pdf", ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".docx", ".txt", ".jsonl"],
 } as const;

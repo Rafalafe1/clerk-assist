@@ -4,6 +4,8 @@ import { Home } from "./Home";
 import { Queue } from "./Queue";
 import { Upload } from "./Upload";
 import { api, IS_DEMO } from "./api";
+import { signedIn, useMe } from "./me";
+import { TextSizeControl } from "./TextSizeControl";
 
 type Route = { view: "home" } | { view: "queue" } | { view: "upload" } | { view: "filing"; id: string };
 
@@ -19,11 +21,16 @@ function parseHash(h: string): Route {
 export function App() {
   const [route, setRoute] = useState<Route>(() => parseHash(window.location.hash));
   const [hosted, setHosted] = useState(false);
+  const [maxUploadBytes, setMaxUploadBytes] = useState(4 * 1024 * 1024);
+  const me = useMe();
   useEffect(() => {
     if (IS_DEMO) return;
     api
       .health()
-      .then((h) => setHosted(!!h.hosted))
+      .then((h) => {
+        setHosted(!!h.hosted);
+        if (h.max_upload_bytes) setMaxUploadBytes(h.max_upload_bytes);
+      })
       .catch(() => {});
   }, []);
   useEffect(() => {
@@ -49,7 +56,14 @@ export function App() {
             Upload
           </a>
         </nav>
+        <TextSizeControl />
         <p className="tagline">Legal information for clerk review. The clerk makes every decision.</p>
+        {signedIn(me) && (
+          <p className="signed-in small">
+            Signed in as <strong>{me.email}</strong>
+            {me.role === "admin" ? " (administrator)" : ""}
+          </p>
+        )}
       </header>
       {IS_DEMO && (
         <p className="demo-banner" role="note">
@@ -58,13 +72,13 @@ export function App() {
       )}
       {hosted && (
         <p className="hosted-banner" role="note">
-          Shared test site. Use synthetic test filings only. Do not upload real filings or personal information. Data resets when the site restarts.
+          Shared test site. Use synthetic test filings only. Do not upload real filings or personal information. Data is temporary and may differ between requests or users.
         </p>
       )}
       <main>
         {route.view === "home" && <Home />}
         {route.view === "queue" && <Queue />}
-        {route.view === "upload" && <Upload hosted={hosted} />}
+        {route.view === "upload" && <Upload hosted={hosted} maxUploadBytes={maxUploadBytes} />}
         {route.view === "filing" && <Filing id={route.id} />}
       </main>
     </>

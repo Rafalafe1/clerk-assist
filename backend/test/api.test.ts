@@ -57,7 +57,7 @@ describe("triage constraints", () => {
     expect(rank("SC-03")).toBeLessThan(rank("SC-04"));
   });
 
-  it("puts CC-03 and SC-04 last, in Looks complete", () => {
+  it("puts CC-03 and SC-04 last, with no problems found by checks", () => {
     expect(queue.slice(-2).map((r) => r.id).sort()).toEqual(["CC-03", "SC-04"]);
     for (const id of ["CC-03", "SC-04"]) expect(queue[rank(id)]!.triage.band).toBe("complete");
   });
@@ -89,7 +89,8 @@ describe("TR 88 guardrail and audit log", () => {
     const res = await request(app).patch("/api/filings/SC-01").send({ status: "rejected", actor: "Test clerk", note: "Fee unpaid" });
     expect(res.status).toBe(200);
     const ev = res.body.events.at(-1);
-    expect(ev).toMatchObject({ actor: "Test clerk", action: "status_change", from_status: "new", to_status: "rejected" });
+    // The signed-in user is recorded, never the typed name (dev mode user here).
+    expect(ev).toMatchObject({ actor: "clerk@example.test", action: "status_change", from_status: "new", to_status: "rejected" });
   });
 
   it("requires a finding or a note to return for correction", async () => {
@@ -134,9 +135,69 @@ describe("TR 88 guardrail and audit log", () => {
     expect(s.counts.now + s.counts.review + s.counts.complete).toBe(s.open - s.checking - s.errors);
   });
 
-  it("rejects an unknown status and a missing actor", async () => {
+  it("rejects an unknown status", async () => {
     expect((await request(app).patch("/api/filings/CC-01").send({ status: "deleted", actor: "x" })).status).toBe(400);
-    expect((await request(app).patch("/api/filings/CC-01").send({ status: "processed" })).status).toBe(400);
+  });
+
+  it("returns the fee status on the filing", async () => {
+    const sc1 = (await request(app).get("/api/filings/SC-01")).body;
+    expect(sc1.fee).toMatchObject({ state: "not_paid", tr88_ground: true, rule_ids: ["TR88"] });
+    const cc1 = (await request(app).get("/api/filings/CC-01")).body;
+    expect(cc1.fee.state).toBe("paid");
+  });
+
+  it("returns a checklist that points at stored findings", async () => {
+    const po = (await request(app).get("/api/filings/PO-01")).body;
+    const ids = new Set((po.findings as { id: number }[]).map((x) => x.id));
+    const form = (po.checklist as { id: string; state: string; finding_ids: number[] }[]).find((i) => i.id === "po_official_form")!;
+    expect(form.state).toBe("missing");
+    expect(form.finding_ids.every((id) => ids.has(id))).toBe(true);
+  });
+
+  it("sets a due date, raises the filing, logs it, and clears it", async () => {
+    const before = (await request(app).get("/api/filings/EV-02")).body.triage.score as number;
+    const set = await request(app).post("/api/filings/EV-02/due").send({ date: "2026-11-08", actor: "Test clerk" });
+    expect(set.status).toBe(200);
+    expect(set.body.due).toEqual({ date: "2026-11-08", type: "clerk" });
+    expect(set.body.triage.score).toBeGreaterThan(before);
+    expect(set.body.triage.reasons.some((r: { text: string }) => r.text.startsWith("Due in 2 days"))).toBe(true);
+    expect(store.events("EV-02").at(-1)).toMatchObject({ action: "due_date_set", note: "2026-11-08 (clerk)" });
+    const row = (await request(app).get("/api/queue?page_size=50")).body.rows.find((r: { id: string }) => r.id === "EV-02");
+    expect(row.triage.score).toBe(set.body.triage.score);
+
+    const cleared = await request(app).post("/api/filings/EV-02/due").send({ date: null, actor: "Test clerk" });
+    expect(cleared.body.due).toBeNull();
+    expect(cleared.body.triage.score).toBe(before);
+    expect(store.events("EV-02").at(-1)!.action).toBe("due_date_cleared");
+  });
+
+  it("rejects a bad due date or deadline type", async () => {
+    expect((await request(app).post("/api/filings/EV-02/due").send({ date: "2026-02-30" })).status).toBe(400);
+    expect((await request(app).post("/api/filings/EV-02/due").send({ date: "2026-12-01", type: "made_up" })).status).toBe(400);
+    expect((await request(app).post("/api/filings/NOPE/due").send({ date: "2026-12-01" })).status).toBe(404);
+  });
+
+  it("suggests the S.C. 4(C) window for the jury request", async () => {
+    expect((await request(app).get("/api/filings/SC-03")).body.due_suggestion).toBe("sc4_jury");
+    expect((await request(app).get("/api/filings/CC-03")).body.due_suggestion).toBeNull();
+  });
+
+  it("confirms complete only when checks found no problems", async () => {
+    const bad = await request(app).post("/api/filings/CC-01/confirm-complete").send({ actor: "Test clerk" });
+    expect(bad.status).toBe(409);
+    expect(bad.body.error).toBe("problems_found");
+    expect(store.getFiling("CC-01")!.status).toBe("new");
+
+    const ok = await request(app).post("/api/filings/SC-04/confirm-complete").send({ actor: "Test clerk" });
+    expect(ok.status).toBe(200);
+    expect(ok.body.status).toBe("processed");
+    const ev = store.events("SC-04").at(-1);
+    expect(ev).toMatchObject({ action: "confirm_complete", from_status: "new", to_status: "processed" });
+
+    const again = await request(app).post("/api/filings/SC-04/confirm-complete").send({ actor: "Test clerk" });
+    expect(again.status).toBe(409);
+    expect(again.body.error).toBe("already_decided");
+    expect((await request(app).post("/api/filings/NOPE/confirm-complete").send({})).status).toBe(404);
   });
 
   it("never stores filing text in the audit log", () => {

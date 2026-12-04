@@ -1,6 +1,19 @@
 // Deterministic, explainable triage. Pure function: same input, same output. No AI.
+import type { FormBlanks } from "../checks/forms/blanks.js";
 import type { Finding, Profile, Tr88 } from "../checks/types.js";
-import { BANDS, LOW_OCR_CONFIDENCE, PIN_LABEL, PIN_PROTECTION_ORDERS, WEIGHTS, type BandId, type SignalKey } from "./config.js";
+import { daysUntil } from "../deadlines.js";
+import {
+  BANDS,
+  COURT_TIME_ZONE,
+  DUE_SOON_DAYS,
+  LOW_OCR_CONFIDENCE,
+  NOT_INCOMPLETE,
+  PIN_LABEL,
+  PIN_PROTECTION_ORDERS,
+  WEIGHTS,
+  type BandId,
+  type SignalKey,
+} from "./config.js";
 
 export interface TriageInput {
   findings: Finding[];
@@ -15,6 +28,12 @@ export interface TriageInput {
   /** rule id -> short citation, used in reasons */
   cites: Record<string, string>;
   pinProtectionOrders?: boolean;
+  /** Clerk-set due date, YYYY-MM-DD. */
+  dueDate?: string | null;
+  /** Defaults to the court time zone. */
+  timeZone?: string;
+  /** Blank fields per official form, from the form compare. */
+  formBlanks?: FormBlanks[];
 }
 
 export interface TriageReason {
@@ -37,7 +56,7 @@ function plural(n: number, one: string, many = one + "s"): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 
-function citeList(fs: Finding[], cites: Record<string, string>): string {
+function citeList(fs: { rule_ids: string[] }[], cites: Record<string, string>): string {
   const ids = [...new Set(fs.flatMap((f) => f.rule_ids))];
   const out = ids.map((id) => cites[id] ?? id);
   return out.length ? ` (${out.join("; ")})` : "";
@@ -73,8 +92,20 @@ export function scoreFiling(t: TriageInput): Triage {
   add("advice_request", adv.length, `${plural(adv.length, "advice request")} in the filing`);
   const hard = by((f) => f.behavior === "FLAG_BREVITY");
   add("hard_sentence", hard.length, `${plural(hard.length, "hard-to-follow sentence")}`);
+  for (const fb of t.formBlanks ?? [])
+    add("form_blank", fb.count, `${plural(fb.count, "blank field")} on ${fb.title}${citeList([fb], t.cites)}`);
   const days = Math.max(0, Math.floor((t.now.getTime() - Date.parse(t.receivedAt)) / DAY_MS));
   add("waiting", days, `Waiting ${plural(days, "day")}`);
+
+  // A near deadline raises an incomplete filing. A filing with nothing to review gets no deadline points.
+  const incomplete = reasons.some((r) => !NOT_INCOMPLETE.includes(r.signal as SignalKey));
+  if (t.dueDate && incomplete) {
+    const left = daysUntil(t.dueDate, t.now, t.timeZone ?? COURT_TIME_ZONE);
+    const blanks = (t.formBlanks ?? []).reduce((n, fb) => n + fb.count, 0);
+    const what = missing.length + blanks ? `${plural(missing.length + blanks, "item")} missing` : "items to review";
+    if (left <= 0) add("due_now", 1, `${left === 0 ? "Due today" : `Past due by ${plural(-left, "day")}`} and ${what}`);
+    else if (left <= DUE_SOON_DAYS) add("due_soon", 1, `Due in ${plural(left, "day")} and ${what}`);
+  }
 
   reasons.sort((a, b) => b.points - a.points);
   const score = reasons.reduce((s, r) => s + r.points, 0);

@@ -43,5 +43,36 @@ docker run --rm -p 8090:8080 clerk-assist:local
 ```
 Then open http://localhost:8090. On Apple Silicon the `--platform` flag matches Cloud Run's x64 machines.
 
-## Earlier attempt: Vercel
-Vercel was tried first and dropped (Nov 16, 2026). Vercel Services sent every request to the backend, and later builds failed in Vercel's install step. Disconnect the Vercel project so pushes stop triggering failed builds.
+## Public demo: Vercel
+Vercel hosts a public demo with synthetic data only. It is not the production site.
+- `vercel.json` builds the hosted backend and the frontend. `api/index.js` is the one API function; `/api/*` rewrites to it.
+- `VERCEL=1` turns on `PUBLIC_DEMO` in `backend/src/config.ts`. On the demo, AI calls and settings writes are always off, so no API key can be set or used there.
+- Uploads are capped at 4 MB to stay under Vercel's 4.5 MB request limit.
+- Each function instance keeps its own temporary queue, so data may differ between requests or users.
+
+## Production target: Cloud Run behind IAP
+Production runs on Cloud Run behind Google Identity-Aware Proxy (IAP). Every request needs a signed-in Google account that IAP allows.
+
+### Sign-in settings
+| Variable | What it does |
+| --- | --- |
+| `AUTH_MODE` | `iap` (default when `HOSTED=1`), `dev` (default locally), or `off` (default on the Vercel demo). |
+| `IAP_AUDIENCE` | The IAP audience string from the Google Cloud console. Without it, `iap` mode answers 503 on every API call (fails closed). |
+| `ADMIN_EMAILS` | Comma-separated emails allowed to change settings. Everyone else is a clerk. |
+| `DEV_USER_EMAIL` | The fixed local user in `dev` mode. Default `clerk@example.test`. |
+| `RATE_LIMIT_PER_MIN` | Requests per minute per signed-in user. Default 300. |
+| `RATE_LIMIT_WRITES_PER_MIN` | Uploads, rechecks, and decisions per minute per user. Default 30. |
+
+How it works:
+- The backend checks the `x-goog-iap-jwt-assertion` header on every `/api` call except `/api/health`, using Google's public keys (fetched from www.gstatic.com and cached for an hour). Requests without a valid header get 401.
+- Decisions and rechecks are recorded in the audit log under the signed-in email. Clerks no longer type a name, except on the anonymous Vercel demo.
+- `GET /api/me` returns the signed-in email and role.
+- Security headers on every response: strict Content Security Policy (this site only, no inline code), HSTS, no framing, no referrer, nosniff.
+- Rate limits are in memory per instance. With `--max-instances 1` that is exact.
+
+### Deploy steps (owner)
+1. Deploy without `--allow-unauthenticated`, with `--ingress internal-and-cloud-load-balancing`, and set `IAP_AUDIENCE` and `ADMIN_EMAILS`.
+2. Turn on IAP for the service and grant `roles/iap.httpsResourceAccessor` to the clerks' accounts or group.
+3. Check: `/api/health` answers 200, and `/api/me` shows your email.
+
+The current open Cloud Run test deploy sets `HOSTED=1`, so after this change it needs either IAP (above) or `AUTH_MODE=dev` set explicitly to keep working as an open synthetic test.
