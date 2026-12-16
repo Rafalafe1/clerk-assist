@@ -1,17 +1,19 @@
 import { useEffect, useState } from "react";
+import { About } from "./About";
 import { Filing } from "./Filing";
 import { Home } from "./Home";
 import { Queue } from "./Queue";
 import { Upload } from "./Upload";
 import { api, IS_DEMO } from "./api";
 
-type Route = { view: "home" } | { view: "queue" } | { view: "upload" } | { view: "filing"; id: string };
+type Route = { view: "home" } | { view: "queue" } | { view: "upload" } | { view: "about" } | { view: "filing"; id: string };
 
 // Plain #name hashes (#upload, #filing-SC-01) so links also work inside a hosted artifact.
 function parseHash(h: string): Route {
   const m = /^#filing-(.+)$/.exec(h);
   if (m?.[1]) return { view: "filing", id: decodeURIComponent(m[1]) };
   if (h === "#upload") return { view: "upload" };
+  if (h === "#about") return { view: "about" };
   if (h === "#queue") return { view: "queue" };
   return { view: "home" };
 }
@@ -48,6 +50,7 @@ export function App() {
           <a href="#upload" aria-current={route.view === "upload" ? "page" : undefined}>
             Upload
           </a>
+          <a href="#about" aria-current={route.view === "about" ? "page" : undefined}>About</a>
         </nav>
         <p className="tagline">Legal information for clerk review. The clerk makes every decision.</p>
       </header>
@@ -62,6 +65,7 @@ export function App() {
         </p>
       )}
       <main>
+        {route.view === "about" && <About />}
         {route.view === "home" && <Home />}
         {route.view === "queue" && <Queue />}
         {route.view === "upload" && <Upload hosted={hosted} />}
