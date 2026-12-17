@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ApiError, api, type FilingDetail, type Status } from "./api";
-import { BAND_LABEL, STATUS_LABEL } from "./labels";
+import { BAND_LABEL, HELP, STATUS_LABEL } from "./labels";
+import { InfoTip } from "./Tooltip";
 import { signedIn, useMe } from "./me";
 import { ACTOR_KEY } from "./storage";
 
@@ -32,7 +33,7 @@ const LABEL: Partial<Record<Choice, string>> = {
 };
 
 /** Sticky bar: what this filing is, where it stands, and the clerk's decision. Click a decision, then confirm. */
-export function DecisionBar({ f, onChange }: { f: FilingDetail; onChange: () => Promise<void> }) {
+export function DecisionBar({ f, onChange }: { f: FilingDetail; onChange: (result: { status: Status; events: FilingDetail["events"] }) => void }) {
   const [pending, setPending] = useState<Choice | null>(null);
   const [actor, setActor] = useState(readActor);
   const me = useMe();
@@ -56,11 +57,12 @@ export function DecisionBar({ f, onChange }: { f: FilingDetail; onChange: () => 
     try {
       if (!named) saveActor(actor.trim());
       const who = named ? "" : actor.trim();
-      if (pending === "confirm_complete") await api.confirmComplete(f.id, who, note.trim());
-      else await api.setStatus(f.id, pending, who, note.trim());
+      const result = pending === "confirm_complete"
+        ? await api.confirmComplete(f.id, who, note.trim())
+        : await api.setStatus(f.id, pending, who, note.trim());
       setNote("");
       setPending(null);
-      await onChange();
+      onChange(result);
     } catch (e) {
       setMsg(e instanceof ApiError ? (e.detail ?? e.code) : "Could not change the status.");
     } finally {
@@ -75,9 +77,14 @@ export function DecisionBar({ f, onChange }: { f: FilingDetail; onChange: () => 
           ← Queue
         </a>
         <h1 title={f.meta.title}>{f.meta.title}</h1>
-        {f.triage && <span className={`band band-${f.triage.band}`}>{BAND_LABEL[f.triage.band]}</span>}
+        {f.triage && (f.status === "new" || f.status === "in_review") && (
+          <span className="nowrap">
+            <span className={`band band-${f.triage.band}`}>{BAND_LABEL[f.triage.band]}</span>{" "}
+            <InfoTip about={`the band ${BAND_LABEL[f.triage.band]}`}>{HELP.bands[f.triage.band] ?? HELP.band}</InfoTip>
+          </span>
+        )}
         <span className="small">
-          Status: <strong>{STATUS_LABEL[f.status]}</strong>
+          Status: <strong className="decision-status" role="status">{STATUS_LABEL[f.status]}</strong> <InfoTip about="status">{HELP.status}</InfoTip>
         </span>
       </div>
       {ready && (

@@ -1,6 +1,8 @@
+import { usePageTitle } from "./a11y";
 import { useCallback, useEffect, useState } from "react";
 import { api, type QueuePage, type QueueSort } from "./api";
-import { BAND_LABEL, errorLabel, formatWhen, langLabel, STATUS_LABEL } from "./labels";
+import { BAND_LABEL, errorLabel, formatWhen, HELP, langLabel, STATUS_LABEL } from "./labels";
+import { InfoTip } from "./Tooltip";
 import { QUEUE_PREFS_KEY, readStored, writeStored } from "./storage";
 
 interface Prefs {
@@ -20,6 +22,7 @@ const SORTS: [QueueSort, string][] = [
 ];
 
 export function Queue() {
+  usePageTitle("Queue");
   const [prefs, setPrefs] = useState<Prefs>(() => readStored(QUEUE_PREFS_KEY, DEFAULTS));
   const [data, setData] = useState<QueuePage | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -76,6 +79,7 @@ export function Queue() {
             ))}
           </select>
         </label>
+        <InfoTip about="sorting">{HELP.sort}</InfoTip>
         <label>
           Case type
           <select value={prefs.case_type} onChange={(e) => update({ case_type: e.target.value })}>
@@ -126,8 +130,12 @@ export function Queue() {
             <table className="queue">
               <thead>
                 <tr>
-                  <th scope="col">Rank</th>
-                  <th scope="col">Band</th>
+                  <th scope="col">
+                    Rank <InfoTip about="the priority score">{HELP.priority}</InfoTip>
+                  </th>
+                  <th scope="col">
+                    Band <InfoTip about="bands">{HELP.band}</InfoTip>
+                  </th>
                   <th scope="col">Filing</th>
                   <th scope="col">Why it is here</th>
                   <th scope="col">Received</th>
@@ -139,7 +147,9 @@ export function Queue() {
                   <tr key={r.id} className={r.triage.pin ? "pinned" : undefined}>
                     <td className="num">{r.rank ?? "…"}</td>
                     <td>
-                      {r.job_state === "ready" ? (
+                      {r.job_state === "ready" && r.status !== "new" && r.status !== "in_review" ? (
+                        <span className="muted">Review finished</span>
+                      ) : r.job_state === "ready" ? (
                         <span className={`band band-${r.triage.band}`}>{BAND_LABEL[r.triage.band]}</span>
                       ) : r.job_state === "error" ? (
                         <span className="band band-error">Could not process</span>

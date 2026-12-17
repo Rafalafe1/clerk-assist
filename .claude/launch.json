@@ -3,10 +3,10 @@
   "configurations": [
     {
       "name": "clerk-assist",
-      "runtimeExecutable": "npm",
+      "runtimeExecutable": "sh",
       "runtimeArgs": [
-        "run",
-        "dev"
+        "-c",
+        "PORT=3001 npm run dev"
       ],
       "port": 5173
     },

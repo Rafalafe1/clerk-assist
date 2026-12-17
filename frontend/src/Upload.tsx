@@ -1,3 +1,5 @@
+import { HELP } from "./labels";
+import { usePageTitle } from "./a11y";
 import { useState } from "react";
 import { ApiError, api, IS_DEMO } from "./api";
 import { go } from "./nav";
@@ -21,6 +23,7 @@ const FEES: [string, string][] = [
 ];
 
 export function Upload({ hosted = false, maxUploadBytes }: { hosted?: boolean; maxUploadBytes: number }) {
+  usePageTitle("Upload a filing");
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -116,9 +119,9 @@ export function Upload({ hosted = false, maxUploadBytes }: { hosted?: boolean; m
           <input name="title" maxLength={200} />
         </label>
         <div className="row">
-          <Select name="filer_type" label="Filed by" options={FILER_TYPES} />
-          <Select name="method" label="Filing method" options={METHODS} />
-          <Select name="fee" label="Filing fee" options={FEES} />
+          <Select name="filer_type" label="Filed by" options={FILER_TYPES} hint={HELP.filerType} />
+          <Select name="method" label="Filing method" options={METHODS} hint={HELP.method} />
+          <Select name="fee" label="Filing fee" options={FEES} hint={HELP.fee} />
         </div>
         <button type="submit" disabled={busy}>
           Upload and check
@@ -143,11 +146,18 @@ export function Upload({ hosted = false, maxUploadBytes }: { hosted?: boolean; m
   );
 }
 
-function Select({ name, label, options }: { name: string; label: string; options: [string, string][] }) {
+/** A labeled select with a visible hint tied to it by aria-describedby (WCAG 3.3.2). */
+function Select({ name, label, options, hint }: { name: string; label: string; options: [string, string][]; hint?: string }) {
+  const hintId = `${name}-hint`;
   return (
-    <label>
+    <label className="with-hint">
       {label}
-      <select name={name}>
+      {hint && (
+        <span id={hintId} className="hint">
+          {hint}
+        </span>
+      )}
+      <select name={name} aria-describedby={hint ? hintId : undefined}>
         {options.map(([v, l]) => (
           <option key={v} value={v}>
             {l}

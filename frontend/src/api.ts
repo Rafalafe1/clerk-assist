@@ -59,19 +59,22 @@ export interface Summary {
   errors: number;
   pinned: number;
   next_id: string | null;
+  by_case_type: { case_type: string | null; total: number; counts: Record<Band, number> }[];
 }
 
 export interface Me {
   email: string;
   role: "admin" | "clerk";
   /** "off" is the anonymous public demo: no sign-in, the clerk types a name. */
-  auth_mode: "iap" | "dev" | "off";
+  auth_mode: "iap" | "dev" | "off" | "email_link";
 }
 
 export interface Health {
   ok: boolean;
+  ai?: boolean;
   hosted?: boolean;
   ocr?: boolean;
+  translation?: boolean;
   max_upload_bytes?: number;
 }
 
@@ -246,7 +249,7 @@ const httpApi = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ actor: actor || undefined, note: note || undefined }),
     }),
-  recheck: (id: string) => call<{ id: string }>(`/api/filings/${encodeURIComponent(id)}/recheck?ai=off`, { method: "POST" }),
+  recheck: (id: string, mode: "off" | "quick" = "off") => call<{ id: string }>(`/api/filings/${encodeURIComponent(id)}/recheck?ai=${mode}`, { method: "POST" }),
 };
 
 export type Api = typeof httpApi;

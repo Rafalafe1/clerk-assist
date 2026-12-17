@@ -61,6 +61,15 @@ describe("settings schema", () => {
 });
 
 describe("settings API", () => {
+  it("enables Vertex without an API key but keeps the public demo disabled", async () => {
+    const store = new Store(":memory:");
+    stores.push(store);
+    const options = { store, secrets: noSecretStore, defaults: { ...DEFAULTS, ai_enabled: true, translation_enabled: true }, vertex: true };
+    const hosted = new Settings({ ...options, publicDemo: false });
+    expect(await hosted.view()).toMatchObject({ ai_available: true, translation_available: true, key_status: { set: false } });
+    const demo = new Settings({ ...options, publicDemo: true });
+    expect(await demo.view()).toMatchObject({ ai_available: false, translation_available: false });
+  });
   it("shows settings to clerks but never the key", async () => {
     const { app } = setup();
     await request(app).put("/api/settings/api-key").set(...ADMIN).send({ key: KEY }).expect(200);

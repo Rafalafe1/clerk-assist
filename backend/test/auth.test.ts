@@ -125,3 +125,33 @@ describe("rate limits", () => {
     await request(a).get("/api/me").set(...h).expect(200);
   });
 });
+
+describe("verified email-link mode", () => {
+  const auth: AuthOptions = {
+    mode: "email_link", admins, devEmail: "dev@example.test",
+    verifyEmailToken: async (token) => token === "valid-token" ? "student@northeastern.edu" : null,
+  };
+  const emailLinks = {
+    send: async () => {},
+    complete: async (email: string, code: string) => {
+      void email;
+      return code === "valid-code" ? "valid-token" : "invalid-token";
+    },
+  };
+  const a = createApp({ store, jobs, syncJobs: true, auth, limits: big, emailLinks });
+  it("refuses unverified and forged sessions", async () => {
+    await request(a).get("/api/queue").expect(401);
+    await request(a).get("/api/queue").set("Cookie", "__Host-clerk_session=forged").expect(401);
+    await request(a).post("/api/session/send").send({ email: "bad@northeastern.edu.example" }).expect(400);
+    await request(a).post("/api/session/send").send({ email: "bad@example.test" }).expect(400);
+  });
+  it("requires an identity token matching the address before issuing a secure session", async () => {
+    await request(a).post("/api/session/complete").send({ email: "other@northeastern.edu", code: "valid-code" }).expect(401);
+    const result = await request(a).post("/api/session/complete").send({ email: "student@northeastern.edu", code: "valid-code" }).expect(200);
+    expect(String(result.headers["set-cookie"])).toContain("HttpOnly");
+    expect(String(result.headers["set-cookie"])).toContain("Secure");
+    expect(String(result.headers["set-cookie"])).toContain("SameSite=Strict");
+    const me = await request(a).get("/api/me").set("Cookie", "__Host-clerk_session=valid-token").expect(200);
+    expect(me.body).toEqual({ email: "student@northeastern.edu", role: "clerk", auth_mode: "email_link" });
+  });
+});

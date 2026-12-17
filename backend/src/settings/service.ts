@@ -16,6 +16,7 @@ export interface SettingsOptions {
   envKey?: string;
   /** Public Vercel demo: AI is always off and nothing can be changed. */
   publicDemo: boolean;
+  vertex?: boolean;
 }
 
 export interface SettingsView extends SettingsValues {
@@ -31,8 +32,14 @@ export interface SettingsView extends SettingsValues {
 export class Settings {
   constructor(private readonly o: SettingsOptions) {}
 
+  usesVertex(): boolean { return !!this.o.vertex && !this.o.publicDemo; }
+
   values(): SettingsValues {
     const v = merge(this.o.defaults, this.saved());
+    if (this.usesVertex()) {
+      v.translate_model = "gemini-3.1-flash-lite";
+      v.judge_model = "gemini-3.1-flash-lite";
+    }
     return this.o.publicDemo ? { ...v, ai_enabled: false, translation_enabled: false } : v;
   }
 
@@ -62,7 +69,7 @@ export class Settings {
   async view(): Promise<SettingsView> {
     const v = this.values();
     const key = await this.keyStatus();
-    const usable = !this.o.publicDemo && key.set;
+    const usable = !this.o.publicDemo && (this.usesVertex() || key.set);
     return {
       ...v,
       key_status: key,
@@ -80,6 +87,10 @@ export class Settings {
   update(patch: unknown, actor: string): SettingsValues {
     this.guard();
     const p = SettingsPatch.parse(patch);
+    if (this.usesVertex() && [p.translate_model, p.judge_model].some((model) => model && model !== "gemini-3.1-flash-lite"))
+      throw new HttpError(400, "unsupported_model", "This service uses Gemini 3.1 Flash-Lite on Google Cloud.");
+    if (!this.usesVertex() && [p.translate_model, p.judge_model].includes("gemini-3.1-flash-lite"))
+      throw new HttpError(400, "unsupported_model", "Gemini requires the Google Cloud provider.");
     const before = this.values();
     const after = { ...before, ...p };
     const changes = describeChanges(before, after);

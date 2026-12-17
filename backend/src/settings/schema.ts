@@ -1,8 +1,8 @@
 // Settings an administrator can change in Options. Pure: validation, defaults, and change descriptions.
 import { z } from "zod";
 
-/** Models an administrator may pick. Current Claude 5 family ids. */
-export const MODELS = ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-2"] as const;
+/** Models supported by the configured provider. */
+export const MODELS = ["gemini-3.1-flash-lite", "claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-2"] as const;
 export const AI_MODES = ["quick", "thorough"] as const;
 
 export const SettingsValues = z.object({

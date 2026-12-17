@@ -11,11 +11,13 @@ import { keepOriginal, originalHeaders, originalInfo } from "./originals.js";
 import { FLAG_FAMILY } from "./checks/index.js";
 import { AUTH_MODE, config, HOSTED, LIMITS, OCR_ENABLED, SYNC_JOBS } from "./config.js";
 import { googleIapVerifier } from "./auth/iap.js";
+import { firebaseVerifier, googleEmailLinks, permittedEmail, SESSION_COOKIE, type EmailLinkService } from "./auth/email-link.js";
 import { authenticate, currentUser, requireAdmin, type AuthOptions } from "./auth/middleware.js";
 import { settingsFromConfig } from "./settings/create.js";
 import { ApiKeyBody } from "./settings/schema.js";
 import type { Settings } from "./settings/service.js";
 import { anthropicFactory, type ProviderFactory } from "./llm/context.js";
+import { VertexProvider } from "./llm/vertex.js";
 import { LlmError } from "./llm/provider.js";
 import { parseAdmins } from "./auth/user.js";
 import { rateLimiters, securityHeaders, type RateLimits } from "./security.js";
@@ -44,6 +46,7 @@ export interface AppDeps {
   settings?: Settings;
   /** Builds the AI provider for the key test. Tests pass a mock. */
   makeProvider?: ProviderFactory;
+  emailLinks?: EmailLinkService;
 }
 
 export function defaultAuth(): AuthOptions {
@@ -52,6 +55,7 @@ export function defaultAuth(): AuthOptions {
     admins: parseAdmins(config.ADMIN_EMAILS),
     devEmail: config.DEV_USER_EMAIL,
     verifyIap: config.IAP_AUDIENCE ? googleIapVerifier(config.IAP_AUDIENCE) : undefined,
+    verifyEmailToken: config.FIREBASE_PROJECT ? firebaseVerifier(config.FIREBASE_PROJECT, parseAdmins(config.ADMIN_EMAILS)) : undefined,
   };
 }
 
@@ -131,6 +135,7 @@ export function createApp({
   limits = { perMinute: config.RATE_LIMIT_PER_MIN, writesPerMinute: config.RATE_LIMIT_WRITES_PER_MIN },
   settings = settingsFromConfig(store),
   makeProvider = anthropicFactory,
+  emailLinks = config.FIREBASE_API_KEY && config.AUTH_CALLBACK_URL ? googleEmailLinks(config.FIREBASE_API_KEY, config.AUTH_CALLBACK_URL) : undefined,
 }: AppDeps) {
   const app = express();
   const upload = multer({
@@ -165,6 +170,33 @@ export function createApp({
     res.json({ ok: true, ai: s.ai_available, translation: s.translation_available, hosted: HOSTED, ocr: OCR_ENABLED, max_upload_bytes: LIMITS.maxFileBytes });
   });
   const limit = rateLimiters(limits);
+  app.get("/api/session/mode", (_req, res) => res.json({ email_link: auth.mode === "email_link" }));
+  if (auth.mode === "email_link") {
+    const credentials = z.object({ email: z.string().trim().email().max(254), code: z.string().min(1).max(4096).optional() });
+    app.post("/api/session/send", limit.writes, async (req, res) => {
+      const data = credentials.safeParse(req.body);
+      if (!data.success || !permittedEmail(data.data.email, auth.admins)) return void res.status(400).json({ error: "email_not_allowed" });
+      if (!emailLinks) return void res.status(503).json({ error: "auth_not_configured" });
+      try { await emailLinks.send(data.data.email.trim().toLowerCase()); res.json({ ok: true }); }
+      catch { res.status(503).json({ error: "email_unavailable" }); }
+    });
+    app.post("/api/session/complete", limit.writes, async (req, res) => {
+      const data = credentials.safeParse(req.body);
+      if (!data.success || !data.data.code || !permittedEmail(data.data.email, auth.admins)) return void res.status(400).json({ error: "invalid_sign_in" });
+      if (!emailLinks || !auth.verifyEmailToken) return void res.status(503).json({ error: "auth_not_configured" });
+      try {
+        const token = await emailLinks.complete(data.data.email.trim().toLowerCase(), data.data.code);
+        const verified = await auth.verifyEmailToken(token);
+        if (!verified || verified.toLowerCase() !== data.data.email.trim().toLowerCase()) return void res.status(401).json({ error: "invalid_sign_in" });
+        res.cookie(SESSION_COOKIE, token, { httpOnly: true, secure: true, sameSite: "strict", path: "/", maxAge: 60 * 60 * 1000 });
+        res.json({ ok: true });
+      } catch { res.status(401).json({ error: "invalid_sign_in" }); }
+    });
+    app.post("/api/session/logout", limit.writes, (_req, res) => {
+      res.clearCookie(SESSION_COOKIE, { httpOnly: true, secure: true, sameSite: "strict", path: "/" });
+      res.json({ ok: true });
+    });
+  }
   app.use("/api", authenticate(auth), limit.general);
   app.use("/api", (req, res, next) => (req.method === "GET" ? next() : limit.writes(req, res, next)));
 
@@ -217,16 +249,17 @@ export function createApp({
   // One tiny call with the saved key. Admin only, rate limited with the other writes.
   app.post("/api/settings/api-key/test", requireAdmin, async (_req, res) => {
     const key = await settings.apiKey();
-    if (!key) throw new HttpError(400, "no_key", "Save an API key first.");
+    if (!key && !settings.usesVertex()) throw new HttpError(400, "no_key", "Save an API key first.");
     const actor = currentUser(res).email;
     try {
-      await makeProvider(key).ping(settings.values().translate_model);
+      const provider = settings.usesVertex() ? new VertexProvider(config.VERTEX_PROJECT!, config.VERTEX_LOCATION) : makeProvider(key!);
+      await provider.ping(settings.values().translate_model);
     } catch (e) {
       const code = e instanceof LlmError ? e.code : "ai_unavailable";
       store.addSettingsEvent(actor, "api_key_test_failed", code);
       log("api_key_test", { ok: false, code });
       const detail =
-        code === "ai_auth_failed" ? "The key was not accepted. Check it and save it again." : code === "ai_rate_limited" ? "Too many requests. Try again in a minute." : "Could not reach the AI service. Try again.";
+        code === "ai_auth_failed" ? (settings.usesVertex() ? "Google Cloud could not authorize the model request." : "The key was not accepted. Check it and save it again.") : code === "ai_rate_limited" ? "Too many requests. Try again in a minute." : "Could not reach the AI service. Try again.";
       throw new HttpError(code === "ai_auth_failed" ? 400 : 502, code, detail);
     }
     store.addSettingsEvent(actor, "api_key_tested", null);

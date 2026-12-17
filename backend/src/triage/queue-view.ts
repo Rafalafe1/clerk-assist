@@ -89,6 +89,33 @@ export interface QueueSummary {
   errors: number;
   pinned: number;
   next_id: string | null;
+  /** Open, checked filings per case type. Most "now" first, then most "review", then most filings; no case type last. */
+  by_case_type: CaseTypeCount[];
+}
+
+export interface CaseTypeCount {
+  case_type: string | null;
+  total: number;
+  counts: Record<BandId, number>;
+}
+
+function byCaseType(ready: ViewRow[]): CaseTypeCount[] {
+  const map = new Map<string | null, CaseTypeCount>();
+  for (const r of ready) {
+    const key = r.case_type || null;
+    const c = map.get(key) ?? { case_type: key, total: 0, counts: { now: 0, review: 0, complete: 0 } };
+    c.total += 1;
+    c.counts[r.triage.band] += 1;
+    map.set(key, c);
+  }
+  return [...map.values()].sort(
+    (a, b) =>
+      Number(a.case_type === null) - Number(b.case_type === null) ||
+      b.counts.now - a.counts.now ||
+      b.counts.review - a.counts.review ||
+      b.total - a.total ||
+      (a.case_type ?? "").localeCompare(b.case_type ?? ""),
+  );
 }
 
 /** Counts for the home screen. Open filings only (new or in review). next_id is the top of the priority queue. */
@@ -105,5 +132,6 @@ export function summarize(all: ViewRow[]): QueueSummary {
     errors: open.filter((r) => r.job_state === "error").length,
     pinned: ready.filter((r) => !!r.triage.pin).length,
     next_id: top?.id ?? null,
+    by_case_type: byCaseType(ready),
   };
 }

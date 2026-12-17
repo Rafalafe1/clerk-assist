@@ -3,9 +3,10 @@
 import type { NextFunction, Request, Response } from "express";
 import { log } from "../log.js";
 import { IAP_HEADER, type IapVerifier } from "./iap.js";
+import { cookieToken } from "./email-link.js";
 import { DEMO_USER, userFor, type User } from "./user.js";
 
-export type AuthMode = "iap" | "dev" | "off";
+export type AuthMode = "iap" | "dev" | "off" | "email_link";
 
 export interface AuthOptions {
   mode: AuthMode;
@@ -13,6 +14,7 @@ export interface AuthOptions {
   devEmail: string;
   /** Required when mode is "iap". Missing means fail closed. */
   verifyIap?: IapVerifier;
+  verifyEmailToken?: IapVerifier;
 }
 
 export const DEV_USER_HEADER = "x-dev-user";
@@ -33,6 +35,14 @@ export function authenticate(opts: AuthOptions) {
       if (opts.mode === "dev") {
         const override = req.get(DEV_USER_HEADER);
         res.locals.user = userFor(override || opts.devEmail, opts.admins);
+        return next();
+      }
+      if (opts.mode === "email_link") {
+        if (!opts.verifyEmailToken) return void res.status(503).json({ error: "auth_not_configured" });
+        const token = cookieToken(req.get("cookie"));
+        const email = token ? await opts.verifyEmailToken(token) : null;
+        if (!email) return void res.status(401).json({ error: "not_signed_in", detail: "Sign in to use Clerk Assist." });
+        res.locals.user = userFor(email, opts.admins);
         return next();
       }
       if (!opts.verifyIap) {

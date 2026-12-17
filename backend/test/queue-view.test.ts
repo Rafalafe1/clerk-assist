@@ -61,7 +61,17 @@ describe("summarize", () => {
       errors: 0,
       pinned: 1,
       next_id: "d-pinned",
+      by_case_type: [
+        { case_type: "SC", total: 2, counts: { now: 1, review: 1, complete: 0 } },
+        { case_type: "PO", total: 1, counts: { now: 0, review: 1, complete: 0 } },
+        { case_type: "CC", total: 1, counts: { now: 0, review: 0, complete: 1 } },
+      ],
     });
+  });
+
+  it("groups filings with no case type under null, last", () => {
+    const s = summarize([row("x", "now", 40, 1, { case_type: null }), row("y", "review", 10, 2)]);
+    expect(s.by_case_type.map((c) => c.case_type)).toEqual(["SC", null]);
   });
 
   it("has no next filing when nothing is open", () => {

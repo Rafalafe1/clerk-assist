@@ -1,5 +1,5 @@
 // Security headers and request limits shared by the API and the web server.
-import type { Request, Response } from "express";
+import type { NextFunction, Request, Response } from "express";
 import helmet from "helmet";
 import { ipKeyGenerator, rateLimit } from "express-rate-limit";
 
@@ -51,4 +51,19 @@ export interface RateLimits {
 
 export function rateLimiters({ perMinute, writesPerMinute }: RateLimits) {
   return { general: limiter(perMinute), writes: limiter(writesPerMinute) };
+}
+
+// Modest public-demo filtering: known automated-agent identifiers and per-IP limits.
+// Agent headers can be spoofed, so this is not identity verification or comprehensive bot detection.
+export function publicDemoGuard(perMinute = 120, writesPerMinute = 12) {
+  const limit = rateLimiters({ perMinute, writesPerMinute });
+  return (req: Request, res: Response, next: NextFunction) => {
+    const agent = req.get("user-agent") ?? "";
+    if (/(?:bot|crawler|spider|slurp|sqlmap|nikto|masscan|zgrab|nmap)/i.test(agent)) return void res.status(403).send("Automated traffic is not allowed.");
+    limit.general(req, res, (error?: unknown) => {
+      if (error) return next(error);
+      if (req.method === "GET" || req.method === "HEAD") return next();
+      limit.writes(req, res, next);
+    });
+  };
 }

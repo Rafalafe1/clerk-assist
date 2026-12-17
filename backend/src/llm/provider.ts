@@ -60,7 +60,7 @@ export interface JudgeRequest {
 }
 
 export interface LlmProvider {
-  readonly name: "anthropic" | "mock";
+  readonly name: "anthropic" | "vertex" | "mock";
   translate(req: TranslateRequest): Promise<TranslationReply>;
   judge(req: JudgeRequest): Promise<JudgeReply>;
   /** Smallest possible call, to check that a key works. */

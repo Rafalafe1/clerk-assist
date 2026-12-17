@@ -73,3 +73,24 @@ How much should each blank field on an official form (for now, PO-0100) raise a 
 - Status: open
 - Affects: `backend/src/triage/config.ts` (`form_blank`)
 - Current choice: placeholder of 8 points per blank field, capped at 40, the same as an item the checks flag as missing. Any blank moves the filing out of "No problems found by checks", so Confirm complete is not offered until the clerk reviews it.
+
+## 11. Accessibility contact
+Who receives accessibility problem reports and requests for another format from clerk staff using Clerk Assist?
+
+- Status: open
+- Affects: `frontend/src/Accessibility.tsx` (Report a problem section)
+- Why it matters: the DOJ Title II rule preamble recommends a way to report accessibility problems, backed by a process for handling them. IN.gov uses INgovManagement@iot.IN.gov and a feedback form, but that is for IN.gov sites, not this tool.
+- Current choice: the statement tells staff to contact their supervisor or the court's Clerk Assist administrator. Replace with an official contact once the client names one.
+
+## 12. Success targets for the user test, and Odyssey
+
+`docs/testing-plan.md` proposes targets for the A/B pilot (for example 15 points more problems found and 25% less time per filing, with no more false flags). Are these the right bar for the court? And should a later version run inside Odyssey, or stay a separate review step? Nothing is built toward Odyssey integration until this is answered.
+
+## 13. Filing fees on protection order petitions
+
+Can a protection order petition ever reach the clerk marked as fee required and fee not paid, and if so, what should the clerk do? Indiana practice is that a petitioner seeking a protection order is not charged a filing fee, but no rule in `seed/rules_corpus.json` states this, so the checks have nothing to cite.
+
+- Status: open
+- Affects: `backend/src/checks/fee.ts`, `seed/checker.js` (TR 88(A)(1)(a) ground), protection order checklist
+- Why it matters: the TR 88(A)(1) grounds are read from the filing envelope and do not look at case type. An e-filed protection order petition whose envelope says the fee is required and unpaid would show the Reject button, which is not what clerks should see on those petitions. The other two grounds, wrong case management system and the filer asking for rejection, can also appear on a protection order petition.
+- Current choice: nothing special for protection orders. The fee state comes from the envelope only. Do not add a case type carve-out until a rule with an official source and an effective date is in the corpus, in its own commit.

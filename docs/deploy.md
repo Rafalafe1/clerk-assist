@@ -1,5 +1,28 @@
 # Hosted test site (Google Cloud Run)
 
+## Current deployment (verified December 13, 2026)
+
+- Project: `project-86ab89d1-db99-4ef2-868`, region `us-central1`, service `clerk-assist`.
+- URL: https://clerk-assist-243283703276.us-central1.run.app
+- The Dockerfile was built by Cloud Build. The service uses a separate runtime service account, IAP, and a one-instance limit at both service and revision level.
+- IAP grants access to `domain:northeastern.edu`, `raphaeljarasogueco@gmail.com`, and `kgrady1519@gmail.com`; the two named accounts are application administrators and OAuth test users. The external OAuth consent screen is still in Testing mode, so Northeastern access is not yet generally available: eligible individuals must also be added to the OAuth test-user list until publishing prerequisites are completed.
+- Raphael's sign-in and administrator role were verified. The home page showed 13 seed filings; a synthetic text PDF produced notes, a scanned PDF reported that OCR is off, and a test decision appeared in history. Sign-in as the other account and denial of an unauthorized signed-in account have not been tested.
+- Health reported hosted mode with AI, translation, and OCR off. An unauthenticated request redirected to Google sign-in.
+- On December 13, the Google Cloud Vertex AI provider was configured for `gemini-3.1-flash-lite` on the global endpoint. Synthetic requests produced some successful translations but also HTTP 403 account-eligibility errors; review has not passed an end-to-end live test. Revision `clerk-assist-00007-5sz` has AI review and translation disabled until the billing account eligibility issue is resolved. The runtime identity has Vertex AI User access, and the unused Anthropic secret is not attached to the service. The local structured-output fix and AI review button are not deployed.
+- This deployment is for synthetic data only. The in-memory queue resets when the instance stops or is replaced. Do not use real filings or personal information.
+
+## Public synthetic demo (December 13, 2026)
+
+- URL: https://clerk-assist-public-243283703276.us-central1.run.app
+- Service `clerk-assist-public`, revision `clerk-assist-public-00001-nj4`, uses its own unprivileged runtime identity and a separate in-memory queue. Everyone can access it; use synthetic data only.
+- `PUBLIC_TEST_SITE=true` and `AUTH_MODE=off`: AI and translation are off, and settings cannot be changed. The instance limits are one at both service and revision level.
+- A basic filter rejects recognizable bot/scanner user-agent strings, plus per-IP limits of 120 requests and 12 writes per minute. User-agent checks are easy to evade and do not authenticate users or provide comprehensive bot protection. Shared network users share a limit.
+- The protected `clerk-assist` service remains separate and IAP-protected.
+
+**Email-link migration in progress:** A separate `clerk-assist-auth-test` Cloud Run service tests Google Identity Platform email links. Its APIs accept verified `@northeastern.edu` identities and the two existing administrator emails. The original `clerk-assist` service remains IAP-protected; do not switch it to email-link mode until a real mailbox sign-in has passed and its protected APIs and callback log exclusion have been verified. A synthetic Identity Platform token test reached the protected queue, but requested sign-in emails did not appear in the Northeastern test mailbox; a Gmail test arrived in spam. Delivery to the university is unresolved. Cloud Run request logs for `/auth/complete` are excluded from the default sink to avoid retaining one-time codes. Firebase email-link sends are subject to Google quota.
+
+The earlier open test commands below are historical. Do not use `--allow-unauthenticated` for this service. Use direct Cloud Run IAP and keep both the service and revision instance limits at one.
+
 A preliminary shared site so other teams can try Clerk Assist. Synthetic test filings only.
 
 ## How it works
@@ -87,6 +110,8 @@ Notes:
 - Open gap: the hosted database is in memory, so toggle changes reset to the `*_DEFAULT` values when Cloud Run restarts. The key in Secret Manager survives. A durable database is tracked for phase P6.
 
 ### AI features (translation and AI review)
+
+The following describes the original direct Anthropic provider. The current Cloud Run revision instead uses the Google Cloud provider described above; it does not use an Anthropic API key.
 Both are off until an administrator saves a key and turns them on.
 - **Translation** runs on upload for lines in another language. Model: `translate_model` (default Claude Haiku 5.5). Shown everywhere as "Machine translation for clerk review only."
 - **AI review** runs only when a clerk asks for it on a recheck (`?ai=quick` or `?ai=thorough`). Model: `judge_model` (default Claude Sonnet 5.5). Quick uses medium effort, thorough uses high.
@@ -98,8 +123,8 @@ Both are off until an administrator saves a key and turns them on.
 - `npm run eval -- --ai quick` uses a mock provider. Add `--real` (with `ANTHROPIC_API_KEY` set) to call Claude on the synthetic seed set.
 
 ### Deploy steps (owner)
-1. Deploy without `--allow-unauthenticated`, with `--ingress internal-and-cloud-load-balancing`, and set `IAP_AUDIENCE`, `ADMIN_EMAILS`, and `ANTHROPIC_KEY_SECRET`. Create the secret first (`gcloud secrets create <name>`); it can start with no versions.
-2. Turn on IAP for the service and grant `roles/iap.httpsResourceAccessor` to the clerks' accounts or group.
-3. Check: `/api/health` answers 200, and `/api/me` shows your email.
+1. Build the Dockerfile and deploy without `--allow-unauthenticated`. Keep the service and revision maximum instances at one and use the dedicated runtime service account. Set `AUTH_MODE=iap`, `IAP_AUDIENCE=/projects/243283703276/locations/us-central1/services/clerk-assist`, and the intended `ADMIN_EMAILS`.
+2. Keep IAP enabled directly on Cloud Run, with its service agent granted `roles/run.invoker`. Grant intended users `roles/iap.httpsResourceAccessor` on the service, and add them as OAuth test users while the consent screen is in Testing mode.
+3. Sign in and check `/api/health` and `/api/me`. Check that unauthenticated access redirects to sign-in and exercise the synthetic filing workflows. Configure Secret Manager separately only if AI features are approved.
 
 The current open Cloud Run test deploy sets `HOSTED=1`, so after this change it needs either IAP (above) or `AUTH_MODE=dev` set explicitly to keep working as an open synthetic test.

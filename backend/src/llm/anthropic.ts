@@ -8,7 +8,7 @@ import { guardPii, JudgeReply, JudgeWire, LlmError, TranslationReply, Translatio
 const FALLBACK_MODELS = new Set(["claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-2"]);
 const FALLBACK_BETA = "server-side-fallback-2026-07-01";
 
-const LANGUAGE_NAMES: Record<string, string> = {
+export const LANGUAGE_NAMES: Record<string, string> = {
   spa: "Spanish", vie: "Vietnamese", cmn: "Mandarin Chinese", pol: "Polish", kor: "Korean", arb: "Arabic",
   fra: "French", por: "Portuguese", rus: "Russian", deu: "German", hat: "Haitian Creole",
 };

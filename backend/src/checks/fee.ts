@@ -6,7 +6,11 @@ export type FeeState = "paid" | "waived" | "not_required" | "not_paid" | "unknow
 export interface FeeStatus {
   state: FeeState;
   label: string;
-  /** True only when the unpaid fee is a TR 88(A)(1)(a) rejection ground (e-filed, no waiver order). */
+  /**
+   * True only when the unpaid fee is a TR 88(A)(1)(a) rejection ground (e-filed, no waiver order).
+   * TODO(open-questions #13): case type is not read here, so a protection order petition with a
+   * fee-required envelope can show the ground. No corpus rule covers the protection order fee yet.
+   */
   tr88_ground: boolean;
   rule_ids: string[];
 }
